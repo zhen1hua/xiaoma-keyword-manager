@@ -1294,12 +1294,33 @@ function handleAPI(action, p = {}) {
       }
       return { ok: true };
     }
-    // --- 关键词备注 ---
+    // --- 关键词备注（单条 id 或批量 ids）---
     case 'keywords:note': {
+      if (Array.isArray(p.ids) && p.ids.length) {
+        const ph = p.ids.map(() => '?').join(',');
+        db.prepare(`UPDATE keywords SET note = ?, updated_at = unixepoch() WHERE id IN (${ph})`).run(p.note || '', ...p.ids);
+        return { ok: true, count: p.ids.length };
+      }
       const id = parseInt(p.id);
       if (!id) throw new Error('缺少关键词ID');
       db.prepare('UPDATE keywords SET note = ?, updated_at = unixepoch() WHERE id = ?').run(p.note || '', id);
       return { ok: true };
+    }
+    // --- 批量打标签（mode: add 追加 / remove 移除）---
+    case 'keywords:tag': {
+      if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
+      const tags = String(p.tags || '').split(/[,，|、]/).map(t => t.trim()).filter(Boolean);
+      if (!tags.length) throw new Error('未输入有效标签');
+      const mode = p.mode === 'remove' ? 'remove' : 'add';
+      const ph = p.ids.map(() => '?').join(',');
+      const rows = db.prepare(`SELECT id, tags FROM keywords WHERE id IN (${ph})`).all(...p.ids);
+      const upd = db.prepare('UPDATE keywords SET tags = ?, updated_at = unixepoch() WHERE id = ?');
+      for (const r of rows) {
+        let cur; try { cur = JSON.parse(r.tags || '[]'); } catch { cur = []; }
+        const next = mode === 'add' ? [...new Set([...cur, ...tags])] : cur.filter(t => !tags.includes(t));
+        upd.run(JSON.stringify(next), r.id);
+      }
+      return { ok: true, count: rows.length };
     }
     // --- 关键词移动（词库/类目）---
     case 'keywords:move': {
@@ -1312,6 +1333,20 @@ function handleAPI(action, p = {}) {
       sets.push('updated_at = unixepoch()');
       db.prepare(`UPDATE keywords SET ${sets.join(', ')} WHERE id IN (${ph})`).run(...params, ...p.ids);
       return { ok: true };
+    }
+    // --- 全局搜索（跨所有词库 + 暂存区，查某词是否存在）---
+    case 'search:global': {
+      const kw = String(p.keyword || '').trim();
+      if (!kw) return { keywords: [], staging: [] };
+      const like = '%' + kw + '%';
+      const keywords = db.prepare(
+        'SELECT id, keyword, library, category, note, tags, competition, search_index, bid FROM keywords WHERE status = 1 AND keyword LIKE ? ORDER BY search_index DESC LIMIT 200'
+      ).all(like);
+      keywords.forEach(r => { try { r.tags = JSON.parse(r.tags || '[]').join(','); } catch { r.tags = ''; } });
+      const staging = db.prepare(
+        'SELECT id, keyword, is_excluded, exclude_reason, source_file FROM staging WHERE keyword LIKE ? LIMIT 200'
+      ).all(like);
+      return { keywords, staging };
     }
     // --- 导入批次管理 ---
     case 'batch:list': {
