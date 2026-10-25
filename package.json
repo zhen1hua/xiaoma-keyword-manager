@@ -1,0 +1,17 @@
+{
+  "name": "keyword-filter-desktop",
+  "version": "1.0.0",
+  "description": "关键词管理器 - 桌面版",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . 关键词管理器 --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=\"data|test_|server\\.js|\\.bat|关键词管理器\\.html|package-lock\""
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-packager": "^17.1.2"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

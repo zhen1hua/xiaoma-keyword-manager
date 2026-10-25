@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>关键词管理器</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; color:#333; font-size:14px; }
+.header { background:linear-gradient(135deg,#ff6e00,#ff9a4d); color:#fff; padding:18px 28px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+.header h1 { font-size:22px; font-weight:600; }
+.header .sub { font-size:12px; opacity:.85; margin-top:2px; }
+.container { max-width:1400px; margin:0 auto; padding:16px; }
+/* 上传区 */
+.upload-zone { background:#fff; border:2px dashed #ffb37c; border-radius:10px; padding:28px; text-align:center; cursor:pointer; transition:all .2s; margin-bottom:14px; }
+.upload-zone:hover, .upload-zone.dragover { border-color:#ff6e00; background:#fff8f3; }
+.upload-zone .icon { font-size:36px; color:#ff9a4d; }
+.upload-zone p { margin-top:6px; color:#888; }
+.upload-zone .hint { font-size:12px; color:#bbb; margin-top:4px; }
+.file-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.file-tag { background:#fff3e8; border:1px solid #ffd9b3; color:#c05e00; border-radius:6px; padding:4px 10px; font-size:12px; display:flex; align-items:center; gap:6px; }
+.file-tag .rm { cursor:pointer; color:#f08c00; font-weight:bold; }
+.file-tag .rm:hover { color:#d4380d; }
+/* 主体布局 */
+.main-layout { display:flex; gap:14px; align-items:flex-start; }
+.filter-panel { width:320px; flex-shrink:0; background:#fff; border-radius:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); overflow:hidden; }
+.filter-panel .fp-head { padding:12px 16px; background:#fafafa; border-bottom:1px solid #eee; font-weight:600; font-size:15px; display:flex; justify-content:space-between; align-items:center; }
+.filter-panel .fp-body { padding:14px 16px; max-height:calc(100vh - 220px); overflow-y:auto; }
+.f-section { margin-bottom:16px; }
+.f-section:last-child { margin-bottom:0; }
+.f-section-title { font-size:13px; font-weight:600; color:#555; margin-bottom:8px; padding-bottom:4px; border-bottom:1px solid #f0f0f0; display:flex; justify-content:space-between; align-items:center; }
+.f-section-title .edit-btn { font-size:11px; color:#ff6e00; cursor:pointer; border:1px solid #ffd9b3; border-radius:4px; padding:1px 6px; background:#fff8f3; }
+.f-section-title .edit-btn:hover { background:#ff6e00; color:#fff; }
+/* 开关 */
+.switch-row { display:flex; align-items:center; justify-content:space-between; padding:5px 0; }
+.switch-row label { font-size:13px; cursor:pointer; }
+.switch-row .cnt { font-size:11px; color:#bbb; margin-left:4px; }
+.switch { position:relative; width:36px; height:20px; flex-shrink:0; }
+.switch input { opacity:0; width:0; height:0; }
+.slider { position:absolute; cursor:pointer; inset:0; background:#ccc; border-radius:20px; transition:.2s; }
+.slider:before { content:""; position:absolute; height:14px; width:14px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+.switch input:checked + .slider { background:#ff6e00; }
+.switch input:checked + .slider:before { transform:translateX(16px); }
+/* 词列表编辑 */
+.word-list-edit { display:none; margin-top:6px; }
+.word-list-edit textarea { width:100%; height:60px; border:1px solid #ddd; border-radius:6px; padding:6px; font-size:12px; resize:vertical; font-family:inherit; }
+.word-list-edit .tip { font-size:11px; color:#aaa; margin-top:3px; }
+/* 指标输入 */
+.metric-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.metric-row label { font-size:13px; width:80px; flex-shrink:0; }
+.metric-row input { width:80px; border:1px solid #ddd; border-radius:6px; padding:4px 8px; font-size:13px; }
+.metric-row .sep { color:#aaa; }
+/* 复选标签 */
+.chk-group { display:flex; flex-wrap:wrap; gap:6px; }
+.chk-item { display:flex; align-items:center; gap:4px; background:#f7f7f7; border:1px solid #e8e8e8; border-radius:6px; padding:3px 8px; font-size:12px; cursor:pointer; }
+.chk-item input { accent-color:#ff6e00; }
+.chk-item.active { background:#fff3e8; border-color:#ffd9b3; color:#c05e00; }
+/* 按钮 */
+.btn { display:inline-block; border:none; border-radius:6px; padding:8px 18px; font-size:14px; cursor:pointer; font-family:inherit; transition:.2s; }
+.btn-primary { background:#ff6e00; color:#fff; }
+.btn-primary:hover { background:#e56100; }
+.btn-primary:disabled { background:#ccc; cursor:not-allowed; }
+.btn-outline { background:#fff; border:1px solid #ff9a4d; color:#ff6e00; }
+.btn-outline:hover { background:#fff8f3; }
+.btn-sm { padding:4px 12px; font-size:12px; }
+/* 结果区 */
+.result-area { flex:1; min-width:0; }
+.stats-bar { background:#fff; border-radius:10px; padding:12px 18px; margin-bottom:12px; display:flex; align-items:center; gap:20px; box-shadow:0 1px 4px rgba(0,0,0,.08); flex-wrap:wrap; }
+.stat-item { display:flex; align-items:center; gap:6px; font-size:13px; }
+.stat-item .num { font-size:20px; font-weight:700; color:#ff6e00; }
+.stat-item.ghost .num { color:#999; }
+.stat-item .arrow { color:#ccc; font-size:16px; }
+.stats-bar .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+.search-box { border:1px solid #ddd; border-radius:6px; padding:5px 10px; font-size:13px; width:180px; }
+/* 表格 */
+.table-wrap { background:#fff; border-radius:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); overflow:hidden; }
+table { width:100%; border-collapse:collapse; }
+thead th { background:#fafafa; padding:9px 12px; text-align:left; font-size:12px; color:#666; font-weight:600; border-bottom:1px solid #eee; cursor:pointer; user-select:none; white-space:nowrap; position:sticky; top:0; z-index:1; }
+thead th:hover { background:#f0f0f0; }
+thead th .sort-ind { font-size:10px; color:#ff6e00; margin-left:2px; }
+tbody td { padding:8px 12px; border-bottom:1px solid #f5f5f5; font-size:13px; }
+tbody tr:hover { background:#fffaf5; }
+.kw-cell { font-weight:500; color:#222; }
+.tag-badge { display:inline-block; background:#e8f4ff; color:#1890ff; border-radius:4px; padding:1px 6px; font-size:11px; margin-right:3px; margin-bottom:2px; }
+.tag-badge.blue { background:#e8f4ff; color:#1890ff; }
+.tag-badge.green { background:#e6ffed; color:#52c41a; }
+.tag-badge.orange { background:#fff3e8; color:#fa8c16; }
+.tag-badge.purple { background:#f9f0ff; color:#722ed1; }
+.comp-high { color:#f5222d; font-weight:600; }
+.comp-mid { color:#fa8c16; font-weight:600; }
+.comp-low { color:#52c41a; font-weight:600; }
+.src-badge { display:inline-block; background:#f0f0f0; color:#888; border-radius:4px; padding:1px 6px; font-size:11px; margin-right:3px; }
+.reason-tag { font-size:11px; color:#999; }
+.empty-state { text-align:center; padding:60px 20px; color:#bbb; }
+.empty-state .big { font-size:40px; margin-bottom:10px; }
+/* 弹窗 */
+.modal-mask { display:none; position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:100; justify-content:center; align-items:center; }
+.modal-mask.show { display:flex; }
+.modal { background:#fff; border-radius:12px; width:560px; max-width:92vw; max-height:80vh; display:flex; flex-direction:column; }
+.modal-head { padding:14px 20px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; font-weight:600; }
+.modal-head .close { cursor:pointer; font-size:18px; color:#999; }
+.modal-body { padding:16px 20px; overflow-y:auto; flex:1; }
+.modal-foot { padding:12px 20px; border-top:1px solid #eee; text-align:right; }
+.modal textarea { width:100%; min-height:200px; border:1px solid #ddd; border-radius:6px; padding:8px; font-size:13px; font-family:inherit; resize:vertical; }
+.toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:200; display:none; }
+.toast.show { display:block; animation:fadeIn .3s; }
+@keyframes fadeIn { from{opacity:0;transform:translateX(-50%) translateY(-10px);} to{opacity:1;transform:translateX(-50%) translateY(0);} }
+.table-scroll { max-height:calc(100vh - 300px); overflow:auto; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>关键词管理器</h1>
+    <div class="sub">精准保留需要的词 · 支持多格式CSV导入 · 一键导出</div>
+  </div>
+</div>
+<div class="container">
+  <!-- 上传区 -->
+  <div class="upload-zone" id="uploadZone">
+    <div class="icon">📂</div>
+    <p><b>点击或拖拽上传CSV文件</b>（支持多个文件）</p>
+    <div class="hint">自动识别：系统推荐词 / 相关词 / 用户搜索路径词 三种格式</div>
+    <input type="file" id="fileInput" multiple accept=".csv" style="display:none">
+    <div class="file-list" id="fileList"></div>
+  </div>
+  <div class="main-layout">
+    <!-- 筛选面板 -->
+    <div class="filter-panel">
+      <div class="fp-head">
+        <span>筛选条件</span>
+        <button class="btn btn-outline btn-sm" onclick="resetFilters()">重置</button>
+      </div>
+      <div class="fp-body" id="filterBody">
+        <div class="f-section">
+          <div class="f-section-title">快速排除规则</div>
+          <div class="switch-row"><label for="exInfo">排除资讯/洗护类词 <span class="cnt" id="cntInfo"></span></label><span class="switch"><input type="checkbox" id="exInfo" checked onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div class="switch-row"><label for="exBrand">排除品牌词 <span class="cnt" id="cntBrand"></span></label><span class="switch"><input type="checkbox" id="exBrand" checked onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div class="switch-row"><label for="exPlatform">排除平台词 <span class="cnt" id="cntPlatform"></span></label><span class="switch"><input type="checkbox" id="exPlatform" checked onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div class="switch-row"><label for="exMale">排除男性词 <span class="cnt" id="cntMale"></span></label><span class="switch"><input type="checkbox" id="exMale" onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div class="switch-row"><label for="exKid">排除儿童/孕妇词 <span class="cnt" id="cntKid"></span></label><span class="switch"><input type="checkbox" id="exKid" onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div class="switch-row"><label for="exQuery">排除疑问句式词 <span class="cnt" id="cntQuery"></span></label><span class="switch"><input type="checkbox" id="exQuery" checked onchange="applyFilters()"><span class="slider"></span></span></div>
+          <div style="margin-top:8px"><button class="btn btn-outline btn-sm" onclick="openWordListModal()">编辑排除词库</button></div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">竞争指数</div>
+          <div class="chk-group">
+            <label class="chk-item active"><input type="checkbox" id="compHigh" checked onchange="toggleChk(this);applyFilters()">高</label>
+            <label class="chk-item active"><input type="checkbox" id="compMid" checked onchange="toggleChk(this);applyFilters()">中</label>
+            <label class="chk-item active"><input type="checkbox" id="compLow" checked onchange="toggleChk(this);applyFilters()">低</label>
+          </div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">月均搜索指数</div>
+          <div class="metric-row"><label>范围</label><input type="number" id="searchMin" placeholder="最小" min="0" oninput="applyFilters()"><span class="sep">~</span><input type="number" id="searchMax" placeholder="最大" min="0" oninput="applyFilters()"></div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">市场出价（元）</div>
+          <div class="metric-row"><label>最高出价</label><input type="number" id="bidMax" placeholder="不限" min="0" step="0.1" oninput="applyFilters()"></div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">推荐标签（系统推荐词）</div>
+          <div class="chk-group">
+            <label class="chk-item active"><input type="checkbox" id="tagBlue" checked onchange="toggleChk(this);applyFilters()">蓝海词</label>
+            <label class="chk-item active"><input type="checkbox" id="tagPeer" checked onchange="toggleChk(this);applyFilters()">同行买词</label>
+            <label class="chk-item active"><input type="checkbox" id="tagClick" checked onchange="toggleChk(this);applyFilters()">高点击</label>
+            <label class="chk-item active"><input type="checkbox" id="tagDark" checked onchange="toggleChk(this);applyFilters()">黑马词</label>
+          </div>
+          <div style="margin-top:6px;font-size:11px;color:#aaa">未打标签的词不受此项影响</div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">来源类型（相关词）</div>
+          <div class="chk-group">
+            <label class="chk-item active"><input type="checkbox" id="srcUp" checked onchange="toggleChk(this);applyFilters()">上游</label>
+            <label class="chk-item active"><input type="checkbox" id="srcDown" checked onchange="toggleChk(this);applyFilters()">下游</label>
+          </div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">自定义</div>
+          <div style="margin-bottom:8px">
+            <div style="font-size:12px;color:#888;margin-bottom:4px">必须包含词（逗号分隔）</div>
+            <input type="text" id="customInclude" placeholder="如：牛仔裤,微喇" style="width:100%;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:13px" oninput="applyFilters()">
+          </div>
+          <div>
+            <div style="font-size:12px;color:#888;margin-bottom:4px">额外排除词（逗号分隔）</div>
+            <input type="text" id="customExclude" placeholder="如：某品牌,某词" style="width:100%;border:1px solid #ddd;border-radius:6px;padding:5px 8px;font-size:13px" oninput="applyFilters()">
+          </div>
+        </div>
+        <div class="f-section">
+          <div class="f-section-title">去重</div>
+          <div class="switch-row"><label for="dedup">合并重复关键词</label><span class="switch"><input type="checkbox" id="dedup" checked onchange="applyFilters()"><span class="slider"></span></span></div>
+        </div>
+      </div>
+    </div>
+    <!-- 结果区 -->
+    <div class="result-area">
+      <div class="stats-bar">
+        <div class="stat-item ghost"><span>原始</span><span class="num" id="statTotal">0</span></div>
+        <div class="stat-item"><span class="arrow">→</span></div>
+        <div class="stat-item"><span>保留</span><span class="num" id="statKeep">0</span></div>
+        <div class="stat-item ghost"><span>排除</span><span class="num" id="statDrop">0</span></div>
+        <div class="right">
+          <input type="text" class="search-box" id="resultSearch" placeholder="在结果中搜索..." oninput="renderTable()">
+          <button class="btn btn-primary" id="exportBtn" disabled onclick="exportCSV()">导出结果CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-scroll" id="tableScroll">
+          <table>
+            <thead><tr>
+              <th onclick="sortBy('keyword')">关键词<span class="sort-ind" id="si-keyword"></span></th>
+              <th onclick="sortBy('tags')">标签<span class="sort-ind" id="si-tags"></span></th>
+              <th onclick="sortBy('competition')">竞争<span class="sort-ind" id="si-competition"></span></th>
+              <th onclick="sortBy('search')">搜索指数<span class="sort-ind" id="si-search"></span></th>
+              <th onclick="sortBy('bid')">出价<span class="sort-ind" id="si-bid"></span></th>
+              <th onclick="sortBy('sources')">来源<span class="sort-ind" id="si-sources"></span></th>
+            </tr></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+          <div class="empty-state" id="emptyState"><div class="big">📋</div><div>请上传CSV文件开始筛选</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- 词库编辑弹窗 -->
+<div class="modal-mask" id="wordListModal">
+  <div class="modal">
+    <div class="modal-head"><span>编辑排除词库</span><span class="close" onclick="closeWordListModal()">×</span></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:#888;margin-bottom:6px">资讯/洗护类词（逗号分隔）</div>
+      <textarea id="wlInfo"></textarea>
+      <div style="font-size:12px;color:#888;margin:10px 0 6px">品牌词</div>
+      <textarea id="wlBrand"></textarea>
+      <div style="font-size:12px;color:#888;margin:10px 0 6px">平台词</div>
+      <textarea id="wlPlatform"></textarea>
+      <div style="font-size:12px;color:#888;margin:10px 0 6px">男性词</div>
+      <textarea id="wlMale"></textarea>
+      <div style="font-size:12px;color:#888;margin:10px 0 6px">儿童/孕妇词</div>
+      <textarea id="wlKid"></textarea>
+      <div style="font-size:12px;color:#888;margin:10px 0 6px">疑问句式词</div>
+      <textarea id="wlQuery"></textarea>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary" onclick="saveWordLists()">保存</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+// ===== 默认排除词库 =====
+const DEFAULT_WORD_LISTS = {
+  info: "怎么洗,洗固色,洗了,洗完,洗衣机,洗出来,洗不掉,洗后,需要洗,第一次,多久洗,掉色,固色,缩水,染色,起球,发硬,变硬,怪味,怪味儿,油渍,油污,污渍,修补,缝补,磨破,改造,改短,改腰,改大,改小,改裙,改包,收纳,画法,养牛,烘干,扣子,拉链,裤脚太长,拖地,腰围大,腰大了,腰小了,卡裆,鼓包,三角区,外翻,下滑,褪色,泛白,废物利用,破了,怎么补,补无痕,发黄,起皱,裤裆,裆部,破损,越穿越,洗得,拆卸,塞到,塞进,扎进,用洗衣机,洗一次,洗几次,新买的",
+  brand: "优衣库,uniqlo,李维斯,levis,lee,zara,香奈儿,chanel,ck,calvinklein,misssixty,miss-sixty,逸阳,克罗心,chromehearts,popchee,popochee,acne,acnestudios,moco,ur,bm,brandy,bm90s,lv,louisvuitton,路易威登,diesel,mother,gucci,古驰,dior,迪奥,prada,普拉达,miumiu,ysl,圣罗兰,马吉拉,maisonmargiela,rrl,frame,toteme,therow,khaite,evisu,福神,巴黎世家,balenciaga,卡哈特,carhartt,hollister,gap,only,veromoda,森马,以纯,真维斯,太平鸟,拉夏贝尔,伊芙丽,地素,哥弟,卓雅,阿玛施,茵曼,江南布衣,jnby,之禾,edition,less,cos,hm,zara,spao,muji,无印良品,三叶草,阿迪,阿迪达斯,adidas,耐克,nike,麦檬,初语,热风,三福,威格,celine,思琳,罗意威,loewe,亚历山大王,alexanderwang,ragbone,denham,arcteryx,始祖鸟,jwa,smfk,emoda,蘑糯糯,弄格,维迪美,淘稚气,心妹,柳柳,卜斯斯,花匣子,右单元,嬉皮少女,棉的美学,素心兰,听蓝说,返初,千调,三寸翘,开间,库思玛,爱依服,莎琳,龙牙童,薇雅之家,心连心,madenothing,simplepieces,alrightthen,alrighthen,naws,madeinam,yanuk,veryrareme,twosweet,hypnotic,amicusanimae,kindame,h2h,cnergy,jimkennet,tgxq,vmzm,zyza,xzz,iez,boyiyiyi,cdou,grl,sps,nbs,inhug,resexxy,蒙奴莎,coyseio,dimo,smiiile,sunoneone,annandelman,fax,涂涂的life,吉赛尔,易梦玲,孙千,赵露思,张元英,jennie,小松菜,香奈儿,优衣库jwa,levis501,501牛仔裤",
+  platform: "拼多多,pdd,1688,淘宝,pxx,闲鱼,微店,唯品会,拼夕夕,桑坡,pxx平价",
+  male: "男生,男士,男童,男孩,男装,男款,裤男,牛仔裤男,穿搭男,男推荐,推荐男,搭配男,配男,男鞋,男裤,男牛仔裤",
+  kid: "儿童,女童,男童,宝宝,婴儿,孕妇,小孩,少年,童装,童裤,中大童,小童,幼童,女童牛仔裤",
+  query: "怎么,为什么,什么意思,是什么,有什么,区别,多久,还是买,还是穿,好不好,能不能,有必要,需要吗,可以吗,会缩水,会越,能改吗,吗,呢,哪种,哪个好,哪些,除了,还能买什么,可以穿什么,买什么,不穿,穿什么,除了牛仔裤"
+};
+var wordLists = JSON.parse(JSON.stringify(DEFAULT_WORD_LISTS));
+
+// ===== 数据存储 =====
+var rawData = [];       // 原始解析记录
+var allData = [];       // 处理后（含去重）的全量数据
+var filteredData = [];  // 筛选结果
+var sortState = { key: 'search', dir: 'desc' };
+var loadedFiles = [];   // {name, count}
+
+// ===== CSV解析 =====
+function parseCSVLine(line) {
+  var result = [], cur = '', inQuotes = false;
+  for (var i = 0; i < line.length; i++) {
+    var ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') { if (line[i+1] === '"') { cur += '"'; i++; } else inQuotes = false; }
+      else cur += ch;
+    } else {
+      if (ch === '"') inQuotes = true;
+      else if (ch === ',') { result.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  result.push(cur);
+  return result;
+}
+function parseCSV(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); // 去BOM
+  var lines = text.split(/\r\n|\r|\n/).filter(function(l){ return l.trim() !== ''; });
+  if (lines.length < 2) return [];
+  var headers = parseCSVLine(lines[0]).map(function(h){ return h.trim(); });
+  var rows = [];
+  for (var i = 1; i < lines.length; i++) {
+    var vals = parseCSVLine(lines[i]);
+    var obj = {};
+    for (var j = 0; j < headers.length; j++) obj[headers[j]] = (vals[j] || '').trim();
+    rows.push(obj);
+  }
+  return { headers: headers, rows: rows };
+}
+// 识别格式：A=系统推荐词 B=相关词 C=用户路径词
+function detectFormat(headers) {
+  var h = headers.join(',');
+  if (h.indexOf('推荐理由') >= 0) return 'A';
+  if (h.indexOf('来源') >= 0 && h.indexOf('路径') < 0) return 'B';
+  if (h.indexOf('路径') >= 0 || h.indexOf('节点') >= 0) return 'C';
+  return 'A';
+}
+function processCSV(text, fileName) {
+  var parsed = parseCSV(text);
+  if (!parsed || !parsed.rows.length) return 0;
+  var fmt = detectFormat(parsed.headers);
+  var count = 0;
+  parsed.rows.forEach(function(r) {
+    var rec = { keyword:'', tags:[], competition:'', search:0, bid:0, sourceType:'', sources:[fileName], pathName:'', pathDesc:'', node:'', userPct:'' };
+    if (fmt === 'A') {
+      rec.keyword = r['关键词'] || '';
+      rec.tags = (r['推荐理由'] || '').split('|').map(function(t){return t.trim();}).filter(Boolean);
+      rec.competition = r['竞争指数'] || '';
+      rec.search = parseInt(r['月均搜索指数']) || 0;
+      rec.bid = parseFloat(r['市场出价']) || 0;
+    } else if (fmt === 'B') {
+      rec.keyword = r['关键词'] || '';
+      rec.competition = r['竞争指数'] || '';
+      rec.search = parseInt(r['月均搜索指数']) || 0;
+      rec.bid = parseFloat(r['市场出价']) || 0;
+      rec.sourceType = r['来源'] || '';
+    } else if (fmt === 'C') {
+      rec.keyword = r['关键词'] || '';
+      rec.search = parseInt(r['月搜索指数']) || 0;
+      rec.pathName = r['路径名称'] || '';
+      rec.pathDesc = r['路径描述'] || '';
+      rec.node = r['节点'] || '';
+      rec.userPct = r['用户占比'] || '';
+    }
+    if (rec.keyword) { rawData.push(rec); count++; }
+  });
+  return count;
+}
+// 合并去重
+function mergeData() {
+  var map = {}, list = [];
+  rawData.forEach(function(r) {
+    var key = r.keyword.toLowerCase();
+    if (map[key]) {
+      var ex = map[key];
+      r.tags.forEach(function(t){ if (ex.tags.indexOf(t) < 0) ex.tags.push(t); });
+      if (!ex.competition && r.competition) ex.competition = r.competition;
+      if (r.search > ex.search) ex.search = r.search;
+      if (r.bid && (!ex.bid || r.bid < ex.bid)) ex.bid = r.bid;
+      if (!ex.sourceType && r.sourceType) ex.sourceType = r.sourceType;
+      if (ex.sources.indexOf(r.sources[0]) < 0) ex.sources.push(r.sources[0]);
+      if (r.pathName && ex.pathName.indexOf(r.pathName) < 0) ex.pathName += (ex.pathName ? ' | ' : '') + r.pathName;
+    } else {
+      map[key] = JSON.parse(JSON.stringify(r));
+      list.push(map[key]);
+    }
+  });
+  allData = list;
+}
+
+// ===== 文件上传 =====
+function handleFiles(files) {
+  var arr = Array.from(files);
+  var pending = arr.length;
+  arr.forEach(function(f) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var cnt = processCSV(e.target.result, f.name);
+      loadedFiles.push({ name: f.name, count: cnt });
+      pending--;
+      if (pending <= 0) { mergeData(); renderFileList(); applyFilters(); showToast('已加载 ' + loadedFiles.length + ' 个文件，共 ' + rawData.length + ' 条关键词'); }
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+}
+function renderFileList() {
+  var el = document.getElementById('fileList');
+  el.innerHTML = loadedFiles.map(function(f, i) {
+    return '<span class="file-tag">' + f.name + ' (' + f.count + '条) <span class="rm" onclick="removeFile(' + i + ')">×</span></span>';
+  }).join('');
+}
+function removeFile(idx) {
+  var name = loadedFiles[idx].name;
+  loadedFiles.splice(idx, 1);
+  rawData = rawData.filter(function(r){ return r.sources[0] !== name; });
+  mergeData(); renderFileList(); applyFilters();
+}
+// ===== 筛选引擎 =====
+function buildExcludeSet() {
+  var set = [];
+  for (var k in wordLists) {
+    wordLists[k].split(/[,，\n]/).forEach(function(w){
+      w = w.trim().toLowerCase();
+      if (w && set.indexOf(w) < 0) set.push(w);
+    });
+  }
+  return set;
+}
+function containsAny(text, words) {
+  var low = text.toLowerCase();
+  for (var i = 0; i < words.length; i++) {
+    if (low.indexOf(words[i]) >= 0) return true;
+  }
+  return false;
+}
+function applyFilters() {
+  var base = document.getElementById('dedup').checked ? allData : rawData;
+  // 排除词集：勾选的分类词库 + 手动排除词
+  var exWords = [];
+  var exMap = { exInfo:'info', exBrand:'brand', exPlatform:'platform', exMale:'male', exKid:'kid', exQuery:'query' };
+  for (var id in exMap) {
+    if (document.getElementById(id).checked) {
+      wordLists[exMap[id]].split(/[,，\n]/).forEach(function(w){
+        w = w.trim().toLowerCase();
+        if (w && exWords.indexOf(w) < 0) exWords.push(w);
+      });
+    }
+  }
+  var excl = document.getElementById('customExclude').value;
+  if (excl) excl.split(/[,，\n]/).forEach(function(w){
+    w = w.trim().toLowerCase(); if (w && exWords.indexOf(w) < 0) exWords.push(w);
+  });
+  var inWords = [];
+  var incl = document.getElementById('customInclude').value;
+  if (incl) incl.split(/[,，\n]/).forEach(function(w){
+    w = w.trim().toLowerCase(); if (w) inWords.push(w);
+  });
+  // 竞争指数
+  var wantComp = {};
+  if (document.getElementById('compHigh').checked) wantComp['高'] = true;
+  if (document.getElementById('compMid').checked) wantComp['中'] = true;
+  if (document.getElementById('compLow').checked) wantComp['低'] = true;
+  // 搜索指数范围
+  var sMin = parseInt(document.getElementById('searchMin').value) || 0;
+  var sMax = parseInt(document.getElementById('searchMax').value) || Infinity;
+  // 最高出价
+  var bMax = parseFloat(document.getElementById('bidMax').value) || Infinity;
+  // 推荐标签
+  var wantTags = {};
+  if (document.getElementById('tagBlue').checked) wantTags['蓝海词'] = true;
+  if (document.getElementById('tagPeer').checked) wantTags['同行买词'] = true;
+  if (document.getElementById('tagClick').checked) wantTags['高点击'] = true;
+  if (document.getElementById('tagDark').checked) wantTags['黑马词'] = true;
+  // 来源类型
+  var wantSrc = {};
+  if (document.getElementById('srcUp').checked) wantSrc['上游'] = true;
+  if (document.getElementById('srcDown').checked) wantSrc['下游'] = true;
+
+  filteredData = base.filter(function(r) {
+    if (exWords.length && containsAny(r.keyword, exWords)) return false;
+    if (inWords.length && !containsAny(r.keyword, inWords)) return false;
+    if (r.search < sMin || r.search > sMax) return false;
+    if (r.bid > bMax) return false;
+    if (r.competition && !wantComp[r.competition]) return false;
+    if (r.tags.length && !r.tags.some(function(t){ return wantTags[t]; })) return false;
+    if (r.sourceType && !wantSrc[r.sourceType]) return false;
+    return true;
+  });
+
+  document.getElementById('statTotal').textContent = base.length;
+  document.getElementById('statKeep').textContent = filteredData.length;
+  document.getElementById('statDrop').textContent = base.length - filteredData.length;
+  renderTable();
+}
+function resetFilters() {
+  document.getElementById('exInfo').checked = true;
+  document.getElementById('exBrand').checked = true;
+  document.getElementById('exPlatform').checked = true;
+  document.getElementById('exMale').checked = false;
+  document.getElementById('exKid').checked = false;
+  document.getElementById('exQuery').checked = true;
+  ['compHigh','compMid','compLow','tagBlue','tagPeer','tagClick','tagDark','srcUp','srcDown','dedup'].forEach(function(id){
+    document.getElementById(id).checked = true;
+  });
+  ['searchMin','searchMax','bidMax','customInclude','customExclude','resultSearch'].forEach(function(id){
+    document.getElementById(id).value = '';
+  });
+  document.querySelectorAll('.chk-item').forEach(function(l){
+    var inp = l.querySelector('input');
+    if (inp && inp.checked) l.classList.add('active'); else l.classList.remove('active');
+  });
+  applyFilters();
+}
+function toggleChk(el) {
+  var label = el.closest('label');
+  if (label) {
+    if (el.checked) label.classList.add('active');
+    else label.classList.remove('active');
+  }
+}
+
+// ===== 表格渲染与排序 =====
+var COMP_ORDER = { '高': 3, '中': 2, '低': 1 };
+function sortBy(key) {
+  if (sortState.key === key) sortState.dir = (sortState.dir === 'asc' ? 'desc' : 'asc');
+  else { sortState.key = key; sortState.dir = 'desc'; }
+  renderTable();
+}
+function sortData(data) {
+  var key = sortState.key, dir = sortState.dir === 'asc' ? 1 : -1;
+  return data.slice().sort(function(a, b) {
+    var va, vb;
+    if (key === 'search') { va = a.search; vb = b.search; }
+    else if (key === 'bid') { va = a.bid; vb = b.bid; }
+    else if (key === 'keyword') { return a.keyword.localeCompare(b.keyword, 'zh') * dir; }
+    else if (key === 'competition') { va = COMP_ORDER[a.competition] || 0; vb = COMP_ORDER[b.competition] || 0; }
+    else if (key === 'tags') { va = a.tags.length; vb = b.tags.length; }
+    else if (key === 'sources') { return (a.sources[0]||'').localeCompare(b.sources[0]||'') * dir; }
+    else return 0;
+    return (va - vb) * dir;
+  });
+}
+function renderTable() {
+  var q = (document.getElementById('resultSearch').value || '').trim().toLowerCase();
+  var data = sortData(filteredData);
+  if (q) data = data.filter(function(r){ return r.keyword.toLowerCase().indexOf(q) >= 0; });
+  // 排序指示箭头
+  ['keyword','tags','competition','search','bid','sources'].forEach(function(k){
+    var el = document.getElementById('si-' + k);
+    if (el) el.textContent = (sortState.key === k) ? (sortState.dir === 'asc' ? '▲' : '▼') : '';
+  });
+  var tbody = document.getElementById('tableBody');
+  var empty = document.getElementById('emptyState');
+  var exportBtn = document.getElementById('exportBtn');
+  if (!data.length) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    exportBtn.disabled = true;
+    return;
+  }
+  empty.style.display = 'none';
+  exportBtn.disabled = false;
+  var tagColors = { '蓝海词':'blue', '同行买词':'orange', '高点击':'green', '黑马词':'purple' };
+  var html = '';
+  data.forEach(function(r) {
+    var compCls = r.competition === '高' ? 'comp-high' : (r.competition === '低' ? 'comp-low' : 'comp-mid');
+    var tagsHtml = r.tags.length ? r.tags.map(function(t){
+      return '<span class="tag-badge ' + (tagColors[t] || 'blue') + '">' + escHtml(t) + '</span>';
+    }).join('') : '<span class="reason-tag">-</span>';
+    var srcHtml = r.sources.map(function(s){ return '<span class="src-badge">' + escHtml(s) + '</span>'; }).join('');
+    if (r.sourceType) srcHtml += ' <span class="reason-tag">[' + escHtml(r.sourceType) + ']</span>';
+    html += '<tr>' +
+      '<td class="kw-cell">' + escHtml(r.keyword) + '</td>' +
+      '<td>' + tagsHtml + '</td>' +
+      '<td>' + (r.competition ? '<span class="' + compCls + '">' + escHtml(r.competition) + '</span>' : '<span class="reason-tag">-</span>') + '</td>' +
+      '<td>' + r.search.toLocaleString() + '</td>' +
+      '<td>' + (r.bid ? '¥' + r.bid.toFixed(2) : '<span class="reason-tag">-</span>') + '</td>' +
+      '<td>' + srcHtml + '</td>' +
+      '</tr>';
+  });
+  tbody.innerHTML = html;
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ===== 导出CSV =====
+function exportCSV() {
+  if (!filteredData.length) { showToast('没有可导出的数据'); return; }
+  var data = sortData(filteredData);
+  var rows = [['序号','关键词','推荐理由','竞争指数','月均搜索指数','市场出价','来源文件']];
+  data.forEach(function(r, i) {
+    rows.push([i+1, r.keyword, r.tags.join('|'), r.competition, r.search, r.bid, r.sources.join('; ')]);
+  });
+  var csv = '\uFEFF' + rows.map(function(row){
+    return row.map(function(cell){
+      var s = String(cell == null ? '' : cell);
+      if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g,'""') + '"';
+      return s;
+    }).join(',');
+  }).join('\r\n');
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '筛选结果_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast('已导出 ' + data.length + ' 条关键词');
+}
+
+// ===== 词库编辑弹窗 =====
+var WL_MAP = { wlInfo:'info', wlBrand:'brand', wlPlatform:'platform', wlMale:'male', wlKid:'kid', wlQuery:'query' };
+function openWordListModal() {
+  for (var id in WL_MAP) document.getElementById(id).value = wordLists[WL_MAP[id]];
+  document.getElementById('wordListModal').classList.add('show');
+}
+function closeWordListModal() {
+  document.getElementById('wordListModal').classList.remove('show');
+}
+function saveWordLists() {
+  for (var id in WL_MAP) {
+    var v = document.getElementById(id).value.split(/[,，\n]/).map(function(w){return w.trim();}).filter(Boolean).join(',');
+    wordLists[WL_MAP[id]] = v;
+  }
+  updateCounts();
+  closeWordListModal();
+  applyFilters();
+  showToast('词库已保存');
+}
+function updateCounts() {
+  var cntMap = { cntInfo:'info', cntBrand:'brand', cntPlatform:'platform', cntMale:'male', cntKid:'kid', cntQuery:'query' };
+  for (var id in cntMap) {
+    var el = document.getElementById(id);
+    if (el) {
+      var n = wordLists[cntMap[id]].split(/[,，]/).filter(function(w){return w.trim();}).length;
+      el.textContent = '(' + n + ')';
+    }
+  }
+}
+
+// ===== Toast提示 =====
+var toastTimer = null;
+function showToast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 3000);
+}
+
+// ===== 上传交互 =====
+var uploadZone = document.getElementById('uploadZone');
+var fileInput = document.getElementById('fileInput');
+uploadZone.addEventListener('click', function(){ fileInput.click(); });
+fileInput.addEventListener('change', function(){ handleFiles(fileInput.files); fileInput.value = ''; });
+uploadZone.addEventListener('dragover', function(e){ e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', function(){ uploadZone.classList.remove('dragover'); });
+uploadZone.addEventListener('drop', function(e){
+  e.preventDefault(); uploadZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+// 点击遮罩关闭弹窗
+document.getElementById('wordListModal').addEventListener('click', function(e){
+  if (e.target === this) closeWordListModal();
+});
+
+// 初始化词库计数
+updateCounts();
+</script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+// ============================================================
+// 关键词管理器 - Electron 主进程
+// ============================================================
+const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const dbModule = require('./db');
+
+let mainWindow = null;
+
+// 数据目录：打包后放 exe 同级（方便用户备份数据），开发时放项目目录
+function getDataDir() {
+  if (app.isPackaged) {
+    return path.join(path.dirname(process.execPath), 'data');
+  }
+  return path.join(__dirname, 'data');
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 960,
+    minHeight: 640,
+    title: '关键词管理器',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  mainWindow.loadFile(path.join(__dirname, 'public', 'index.html'));
+  // 安全防护：拦截所有外部导航（如拖拽文件到窗口导致页面被替换为文件内容）
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (!url.endsWith('index.html')) e.preventDefault();
+  });
+  // 转发渲染进程 console 到主进程终端（便于调试）
+  mainWindow.webContents.on('console-message', (event) => {
+    if (event.level >= 2) console.log('[渲染进程错误]', event.message, event.sourceId + ':' + event.line);
+  });
+}
+
+app.whenReady().then(() => {
+  const dbPath = dbModule.init(getDataDir());
+  console.log('数据库位置:', dbPath);
+
+  // IPC: 统一 API 入口（前端调用 window.electronAPI.invoke(action, params)）
+  ipcMain.handle('api:invoke', (event, action, params) => {
+    try {
+      return dbModule.handleAPI(action, params || {});
+    } catch (e) {
+      throw new Error(e.message);
+    }
+  });
+
+  // IPC: 保存导出的 CSV 文件（系统保存对话框）
+  ipcMain.handle('dialog:saveExport', async (event, { csv, defaultName }) => {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出关键词',
+      defaultPath: defaultName || 'keywords_export.csv',
+      filters: [{ name: 'CSV 文件', extensions: ['csv'] }, { name: '所有文件', extensions: ['*'] }]
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(result.filePath, csv, 'utf-8');
+    return { ok: true, filePath: result.filePath };
+  });
+
+  // IPC: 一键备份数据库（先checkpoint WAL，再复制主库文件）
+  ipcMain.handle('db:backup', async () => {
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '备份数据库',
+      defaultPath: '关键词库备份_' + stamp + '.db',
+      filters: [{ name: '数据库文件', extensions: ['db'] }, { name: '所有文件', extensions: ['*'] }]
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    try {
+      dbModule.checkpoint();
+      fs.copyFileSync(path.join(getDataDir(), 'keywords.db'), result.filePath);
+      return { ok: true, filePath: result.filePath };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  // IPC: 从备份恢复数据库（关闭连接→备份当前库→替换→重连，失败自动回滚）
+  ipcMain.handle('db:restore', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择要恢复的备份文件',
+      properties: ['openFile'],
+      filters: [{ name: '数据库文件', extensions: ['db'] }, { name: '所有文件', extensions: ['*'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+    const dataDir = getDataDir();
+    const curDb = path.join(dataDir, 'keywords.db');
+    const bakDb = curDb + '.pre-restore.bak';
+    try {
+      dbModule.close();
+      // 先备份当前库，恢复失败时回滚
+      if (fs.existsSync(curDb)) fs.copyFileSync(curDb, bakDb);
+      // 清理 WAL/SHM，避免与新主库文件不匹配
+      for (const ext of ['-wal', '-shm']) {
+        const f = curDb + ext;
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      }
+      fs.copyFileSync(result.filePaths[0], curDb);
+      dbModule.init(dataDir);
+      return { ok: true, filePath: result.filePaths[0] };
+    } catch (e) {
+      // 回滚：还原旧库并重连
+      try {
+        if (fs.existsSync(bakDb)) fs.copyFileSync(bakDb, curDb);
+        dbModule.init(dataDir);
+      } catch { /* 尽力恢复 */ }
+      return { ok: false, error: '恢复失败: ' + e.message };
+    }
+  });
+
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

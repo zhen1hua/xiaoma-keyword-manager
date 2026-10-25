@@ -1,0 +1,16 @@
+// ============================================================
+// 关键词管理器 - Preload 桥接
+// 安全地将主进程能力暴露给渲染进程
+// ============================================================
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  // 统一 API 入口：调用 db.handleAPI(action, params)
+  invoke: (action, params) => ipcRenderer.invoke('api:invoke', action, params),
+  // 保存导出文件（系统保存对话框）
+  saveExport: (data) => ipcRenderer.invoke('dialog:saveExport', data),
+  // 一键备份数据库
+  backupDB: () => ipcRenderer.invoke('db:backup'),
+  // 从备份文件恢复数据库
+  restoreDB: () => ipcRenderer.invoke('db:restore')
+});

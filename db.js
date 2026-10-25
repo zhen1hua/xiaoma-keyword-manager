@@ -1,0 +1,1342 @@
+// ============================================================
+// 关键词管理器 - 数据库模块
+// 从 server.js 抽取，供 Electron 主进程通过 IPC 调用
+// ============================================================
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('fs');
+const path = require('path');
+const { suggestFieldName, getFieldTitle } = require('./pinyin');
+const XLSX = require('xlsx');
+
+let db = null;
+
+// ===== 初始化（dataDir 由主进程指定，打包后放 exe 同级）=====
+function init(dataDir) {
+  if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+  const dbPath = path.join(dataDir, 'keywords.db');
+  db = new DatabaseSync(dbPath);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA cache_size = -16000;
+    PRAGMA temp_store = MEMORY;
+  `);
+  // Schema（面向大数据量设计）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS filter_words (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word TEXT NOT NULL, word_lower TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'custom', note TEXT DEFAULT '',
+      created_at INTEGER DEFAULT (unixepoch()),
+      UNIQUE(word_lower, category)
+    );
+    CREATE INDEX IF NOT EXISTS idx_fw_cat ON filter_words(category);
+    CREATE TABLE IF NOT EXISTS industry_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      created_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS filter_categories (
+      library TEXT NOT NULL,
+      category TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0,
+      PRIMARY KEY(library, category)
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY, value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS header_models (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      columns TEXT DEFAULT '[]',
+      created_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS brand_words (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word TEXT NOT NULL, word_lower TEXT NOT NULL, note TEXT DEFAULT '',
+      created_at INTEGER DEFAULT (unixepoch()), UNIQUE(word_lower)
+    );
+    CREATE TABLE IF NOT EXISTS import_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file_name TEXT NOT NULL, file_format TEXT DEFAULT '',
+      total_rows INTEGER DEFAULT 0, imported_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS staging (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch_id INTEGER DEFAULT 0, keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL,
+      competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
+      tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
+      is_excluded INTEGER DEFAULT 0, exclude_reason TEXT DEFAULT '', UNIQUE(keyword_lower)
+    );
+    CREATE INDEX IF NOT EXISTS idx_stg_excluded ON staging(is_excluded);
+    CREATE INDEX IF NOT EXISTS idx_stg_search ON staging(search_index DESC);
+    CREATE INDEX IF NOT EXISTS idx_stg_batch ON staging(batch_id);
+    CREATE TABLE IF NOT EXISTS keywords (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL,
+      competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
+      tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
+      note TEXT DEFAULT '', status INTEGER DEFAULT 1,
+      created_at INTEGER DEFAULT (unixepoch()), updated_at INTEGER DEFAULT (unixepoch()),
+      UNIQUE(keyword_lower)
+    );
+    CREATE INDEX IF NOT EXISTS idx_kw_search ON keywords(search_index DESC);
+    CREATE INDEX IF NOT EXISTS idx_kw_bid ON keywords(bid);
+    CREATE INDEX IF NOT EXISTS idx_kw_comp ON keywords(competition);
+    CREATE INDEX IF NOT EXISTS idx_kw_status ON keywords(status);
+    CREATE INDEX IF NOT EXISTS idx_kw_created ON keywords(created_at DESC);
+    CREATE VIRTUAL TABLE IF NOT EXISTS keywords_fts USING fts5(
+      keyword, content='keywords', content_rowid='id', tokenize='trigram'
+    );
+  `);
+  // FTS5 同步触发器
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS kw_ai AFTER INSERT ON keywords BEGIN
+      INSERT INTO keywords_fts(rowid, keyword) VALUES (new.id, new.keyword);
+    END;
+    CREATE TRIGGER IF NOT EXISTS kw_ad AFTER DELETE ON keywords BEGIN
+      INSERT INTO keywords_fts(keywords_fts, rowid, keyword) VALUES('delete', old.id, old.keyword);
+    END;
+    CREATE TRIGGER IF NOT EXISTS kw_aud AFTER UPDATE ON keywords BEGIN
+      INSERT INTO keywords_fts(keywords_fts, rowid, keyword) VALUES('delete', old.id, old.keyword);
+      INSERT INTO keywords_fts(rowid, keyword) VALUES (new.id, new.keyword);
+    END;
+  `);
+  // 旧库迁移：若FTS表仍为unicode61分词，重建为trigram以支持中文子串搜索
+  try {
+    const tok = db.prepare("SELECT v FROM keywords_fts_config WHERE k = 'tokenizer'").get();
+    if (tok && !tok.v.includes('trigram')) {
+      db.exec('DROP TABLE keywords_fts');
+      db.exec("CREATE VIRTUAL TABLE keywords_fts USING fts5(keyword, content='keywords', content_rowid='id', tokenize='trigram')");
+      db.exec('INSERT INTO keywords_fts(rowid, keyword) SELECT id, keyword FROM keywords');
+    }
+  } catch { /* 全新库已按trigram创建，无需迁移 */ }
+  // 旧库迁移：staging/keywords 表新增 source_platform 列
+  for (const t of ['staging', 'keywords']) {
+    try { db.exec(`ALTER TABLE ${t} ADD COLUMN source_platform TEXT DEFAULT ''`); } catch { /* 列已存在 */ }
+  }
+  // 旧库迁移：keywords 表新增 library 列（词库分类，默认通用库）
+  try { db.exec(`ALTER TABLE keywords ADD COLUMN library TEXT DEFAULT '通用库'`); } catch { /* 列已存在 */ }
+  // 旧库迁移：keywords 表新增 category 列（词库内类目，默认空=未分类）
+  try { db.exec(`ALTER TABLE keywords ADD COLUMN category TEXT DEFAULT ''`); } catch { /* 列已存在 */ }
+  // 初始化默认词库列表
+  if (!getSetting('kw_libraries', '')) setSetting('kw_libraries', JSON.stringify(['通用库']));
+  initDefaultFilters();
+  initDefaultModels();
+  migrateCustomFieldTitles(); // 补全旧自定义字段缺失的中文标题
+  migrateFilterLibraries(); // 品牌词合并到通用过滤词库 + 行业词库归类 + 类目表迁移
+  return dbPath;
+}
+
+// ===== 默认词库（首次启动初始化）=====
+const DEFAULT_FILTERS = {
+  info: '怎么洗,洗固色,洗了,洗完,洗衣机,洗出来,洗不掉,洗后,需要洗,第一次,多久洗,掉色,固色,缩水,染色,起球,发硬,变硬,怪味,油渍,油污,污渍,修补,缝补,磨破,改造,改短,改腰,改大,改小,改裙,改包,收纳,画法,养牛,烘干,扣子,拉链,裤脚太长,拖地,腰围大,腰大了,腰小了,卡裆,鼓包,三角区,外翻,下滑,褪色,泛白,废物利用,破了,怎么补,补无痕,发黄,起皱,裤裆,裆部,破损,越穿越,洗得,拆卸,塞到,塞进,扎进,用洗衣机,洗一次,洗几次,新买的',
+  brand: '优衣库,uniqlo,李维斯,levis,lee,zara,香奈儿,chanel,ck,calvinklein,misssixty,逸阳,克罗心,chromehearts,acne,acnestudios,moco,ur,bm,brandy,lv,louisvuitton,路易威登,diesel,mother,gucci,古驰,dior,迪奥,prada,普拉达,miumiu,ysl,圣罗兰,马吉拉,rrl,frame,toteme,therow,khaite,evisu,福神,巴黎世家,balenciaga,卡哈特,carhartt,hollister,gap,only,veromoda,森马,以纯,真维斯,太平鸟,拉夏贝尔,伊芙丽,地素,哥弟,卓雅,阿玛施,茵曼,江南布衣,jnby,之禾,cos,hm,spao,muji,无印良品,三叶草,阿迪,阿迪达斯,adidas,耐克,nike,麦檬,初语,热风,三福,celine,思琳,罗意威,loewe,亚历山大王,alexanderwang,denham,arcteryx,始祖鸟,smfk,evisu,levis501,501牛仔裤',
+  platform: '拼多多,pdd,1688,淘宝,pxx,闲鱼,微店,唯品会,拼夕夕,桑坡',
+  male: '男生,男士,男童,男孩,男装,男款,裤男,牛仔裤男,穿搭男,男推荐,推荐男,搭配男,配男,男鞋,男裤,男牛仔裤',
+  kid: '儿童,女童,男童,宝宝,婴儿,孕妇,小孩,少年,童装,童裤,中大童,小童,幼童,女童牛仔裤',
+  query: '怎么,为什么,什么意思,是什么,有什么,区别,多久,还是买,还是穿,好不好,能不能,有必要,需要吗,可以吗,会缩水,能改吗,哪种,哪个好,哪些,除了,还能买什么,可以穿什么,买什么,不穿,穿什么'
+};
+function initDefaultFilters() {
+  const cnt = db.prepare('SELECT COUNT(*) AS c FROM filter_words').get().c;
+  if (cnt === 0) {
+    const ins = db.prepare('INSERT OR IGNORE INTO filter_words(word, word_lower, category) VALUES(?, ?, ?)');
+    for (const [cat, words] of Object.entries(DEFAULT_FILTERS)) {
+      if (cat === 'brand') continue; // 品牌词改存独立品牌词库
+      for (const w of words.split(',')) { const t = w.trim(); if (t) ins.run(t, t.toLowerCase(), cat); }
+    }
+    const brandCnt = db.prepare('SELECT COUNT(*) AS c FROM brand_words').get().c;
+    if (brandCnt === 0) {
+      const insB = db.prepare('INSERT OR IGNORE INTO brand_words(word, word_lower) VALUES(?, ?)');
+      for (const w of DEFAULT_FILTERS.brand.split(',')) { const t = w.trim(); if (t) insB.run(t, t.toLowerCase()); }
+    }
+  }
+  // 迁移：遗留的 brand 分类词并入品牌词库并删除，消除两处重复
+  const legacy = db.prepare("SELECT word, word_lower FROM filter_words WHERE category = 'brand'").all();
+  if (legacy.length) {
+    const insB = db.prepare('INSERT OR IGNORE INTO brand_words(word, word_lower) VALUES(?, ?)');
+    for (const r of legacy) insB.run(r.word, r.word_lower);
+    db.prepare("DELETE FROM filter_words WHERE category = 'brand'").run();
+  }
+}
+
+// ===== 自定义字段（导入时动态扩展 staging/keywords 表列）=====
+function getCustomFields() {
+  try { return JSON.parse(getSetting('custom_fields', '[]')); } catch { return []; }
+}
+// 添加自定义字段：接受中文列名，自动生成拼音字段名后 ALTER TABLE 两表加列
+function addCustomField(name) {
+  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、"自定义指标"→zidingyizhibiao）
+  let field = suggestFieldName(String(name || '').trim());
+  if (!field) throw new Error('字段名不能为空');
+  if (field.length > 40) field = field.slice(0, 40);
+  const RESERVED = ['id','keyword','keyword_lower','competition','search_index','bid','tags','source_type','source_file','note','status','created_at','updated_at','is_excluded','exclude_reason','batch_id','word','word_lower','category','name','columns','value','key','file_name','file_format','total_rows','imported_at'];
+  if (RESERVED.includes(field)) throw new Error('字段名 ' + field + ' 与系统保留字段冲突');
+  const custom = getCustomFields();
+  if (custom.includes(field)) {
+    // 字段已存在，但可能缺少中文标题（旧数据），补存
+    const titles = getCustomFieldTitles();
+    if (!titles[field]) { titles[field] = String(name || '').trim(); setSetting('custom_field_titles', JSON.stringify(titles)); }
+    return { ok: true, field, existed: true };
+  }
+  // 检查表中是否已存在该列（容错：之前手动加过）
+  for (const table of ['staging', 'keywords']) {
+    try { db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + field + ' TEXT DEFAULT \'\''); } catch (e) {
+      if (!/duplicate column/i.test(e.message)) throw e;
+    }
+  }
+  custom.push(field);
+  setSetting('custom_fields', JSON.stringify(custom));
+  // 记录中文标题（前端仅显示中文，英文字段名仅内部使用）
+  const titles = getCustomFieldTitles();
+  if (!titles[field]) titles[field] = String(name || '').trim();
+  setSetting('custom_field_titles', JSON.stringify(titles));
+  return { ok: true, field, existed: false };
+}
+// 自定义字段中文标题映射 field → title
+function getCustomFieldTitles() {
+  try { return JSON.parse(getSetting('custom_field_titles', '{}')); } catch { return {}; }
+}
+// 迁移：为缺失中文标题的旧自定义字段补全标题（优先预设反向映射，否则用字段名本身）
+function migrateCustomFieldTitles() {
+  const custom = getCustomFields();
+  const titles = getCustomFieldTitles();
+  let changed = false;
+  for (const f of custom) {
+    if (!titles[f]) {
+      titles[f] = getFieldTitle(f) || f;
+      changed = true;
+    }
+  }
+  if (changed) setSetting('custom_field_titles', JSON.stringify(titles));
+  // 同步修正 imported_columns 中标题仍为英文字段名的旧记录
+  const cols = getImportColumns();
+  let colChanged = false;
+  for (const c of cols) {
+    if (c.title === c.field || !c.title) {
+      const t = titles[c.field] || getFieldTitle(c.field);
+      if (t && t !== c.title) { c.title = t; colChanged = true; }
+    }
+  }
+  if (colChanged) setSetting('imported_columns', JSON.stringify(cols));
+}
+
+// ===== 导入来源平台管理 =====
+function getImportSources() {
+  try { return JSON.parse(getSetting('import_sources', '[]')); } catch { return []; }
+}
+function addImportSource(name) {
+  const src = String(name || '').trim();
+  if (!src) return getImportSources();
+  const list = getImportSources();
+  if (!list.includes(src)) { list.push(src); setSetting('import_sources', JSON.stringify(list)); }
+  return list;
+}
+// ===== 累计导入列（列设置动态化的数据源）=====
+function getImportColumns() {
+  try {
+    const cols = JSON.parse(getSetting('imported_columns', '[]'));
+    // 兼容旧数据：无 type 字段默认 range
+    return cols.map(c => ({ type: 'range', ...c }));
+  } catch { return []; }
+}
+// mapping: { header: field }，将映射结果累计到 imported_columns（同 field 取最新 title）
+function mergeImportColumns(mapping) {
+  const cols = getImportColumns();
+  const byField = {};
+  cols.forEach(c => byField[c.field] = c);
+  for (const [header, field] of Object.entries(mapping || {})) {
+    if (!field) continue;
+    if (byField[field]) byField[field].title = header; // 已有列只更新标题，保留 type
+    else byField[field] = { field, title: header, type: 'range' }; // 新列默认 range，稍后自动检测
+  }
+  const merged = Object.values(byField);
+  setSetting('imported_columns', JSON.stringify(merged));
+  return merged;
+}
+// 自动检测字段类型：对每个字段查询去重值列表（SELECT DISTINCT），全数字→range，去重≤8个非数字值→enum，否则→text
+function detectColumnTypes(fields) {
+  const cols = getImportColumns();
+  const byField = {};
+  cols.forEach(c => byField[c.field] = c);
+  const stagingCols = getTableColumns('staging');
+  for (const field of fields) {
+    if (!byField[field]) continue;
+    if (!stagingCols.includes(field)) continue;
+    // 查询去重值（排除空值，最多取9个用于判断）
+    const rows = db.prepare(`SELECT DISTINCT "${field}" AS v FROM staging WHERE "${field}" IS NOT NULL AND "${field}" != '' LIMIT 9`).all();
+    const vals = rows.map(r => String(r.v)).filter(Boolean);
+    if (vals.length === 0) continue; // 无数据保持默认
+    const allNumeric = vals.every(v => v !== '' && !isNaN(Number(v)));
+    if (allNumeric) byField[field].type = 'range';
+    else if (vals.length <= 8) byField[field].type = 'enum';
+    else byField[field].type = 'text';
+  }
+  setSetting('imported_columns', JSON.stringify(Object.values(byField)));
+}
+// 获取某字段的枚举选项（从 staging + keywords 两表 SELECT DISTINCT 去重提取）
+function getColumnOptions(field) {
+  const set = new Set();
+  const stagingCols = getTableColumns('staging');
+  const kwCols = getTableColumns('keywords');
+  if (stagingCols.includes(field)) {
+    db.prepare(`SELECT DISTINCT "${field}" AS v FROM staging WHERE "${field}" IS NOT NULL AND "${field}" != '' LIMIT 30`).all().forEach(r => set.add(String(r.v)));
+  }
+  if (kwCols.includes(field)) {
+    db.prepare(`SELECT DISTINCT "${field}" AS v FROM keywords WHERE "${field}" IS NOT NULL AND "${field}" != '' LIMIT 30`).all().forEach(r => set.add(String(r.v)));
+  }
+  return [...set];
+}
+
+// ===== 已入库关键词词库管理 =====
+function getLibraries() {
+  try { return JSON.parse(getSetting('kw_libraries', '["通用库"]')); } catch { return ['通用库']; }
+}
+function addLibrary(name) {
+  const lib = String(name || '').trim();
+  if (!lib) throw new Error('库名不能为空');
+  const list = getLibraries();
+  if (list.includes(lib)) throw new Error('该库已存在');
+  list.push(lib);
+  setSetting('kw_libraries', JSON.stringify(list));
+  return list;
+}
+function deleteLibrary(name) {
+  const list = getLibraries();
+  if (!list.includes(name)) throw new Error('该库不存在');
+  if (name === '通用库') throw new Error('通用库不可删除');
+  const cnt = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE library = ? AND status = 1').get(name).c;
+  if (cnt > 0) throw new Error(`该库下有 ${cnt} 个关键词，请先移走或删除`);
+  setSetting('kw_libraries', JSON.stringify(list.filter(l => l !== name)));
+  // 同时清除该库的类目列表
+  const cats = getLibCategories();
+  delete cats[name];
+  setSetting('kw_lib_categories', JSON.stringify(cats));
+  return getLibraries();
+}
+// ===== 词库类目管理（每个词库下可建多个类目，类似过滤词库） =====
+function getLibCategories() {
+  try { return JSON.parse(getSetting('kw_lib_categories', '{}')); } catch { return {}; }
+}
+function getLibCats(lib) {
+  const cats = getLibCategories();
+  return cats[lib] || [];
+}
+function addLibCategory(lib, name) {
+  const cat = String(name || '').trim();
+  if (!cat) throw new Error('类目名不能为空');
+  const cats = getLibCategories();
+  if (!cats[lib]) cats[lib] = [];
+  if (cats[lib].includes(cat)) throw new Error('该类目已存在');
+  cats[lib].push(cat);
+  setSetting('kw_lib_categories', JSON.stringify(cats));
+  return cats[lib];
+}
+function deleteLibCategory(lib, name) {
+  const cats = getLibCategories();
+  if (!cats[lib] || !cats[lib].includes(name)) throw new Error('该类目不存在');
+  const cnt = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE library = ? AND category = ? AND status = 1').get(lib, name).c;
+  if (cnt > 0) throw new Error(`该类目下有 ${cnt} 个关键词，请先移走或删除`);
+  cats[lib] = cats[lib].filter(c => c !== name);
+  setSetting('kw_lib_categories', JSON.stringify(cats));
+  return cats[lib];
+}
+
+// ===== 过滤词库管理（多库 + 类目） =====
+function getFilterLibraries() {
+  try { return JSON.parse(getSetting('filter_libraries', '["通用词库","行业词库"]')); } catch { return ['通用词库', '行业词库']; }
+}
+function addFilterLibrary(name) {
+  const lib = String(name || '').trim();
+  if (!lib) throw new Error('库名不能为空');
+  const list = getFilterLibraries();
+  if (list.includes(lib)) throw new Error('该库已存在');
+  list.push(lib);
+  setSetting('filter_libraries', JSON.stringify(list));
+  return list;
+}
+function deleteFilterLibrary(name) {
+  const list = getFilterLibraries();
+  if (!list.includes(name)) throw new Error('该库不存在');
+  if (name === '通用词库') throw new Error('通用词库不可删除');
+  const cnt = db.prepare('SELECT COUNT(*) AS c FROM filter_words WHERE library = ?').get(name).c;
+  if (cnt > 0) throw new Error(`该库下有 ${cnt} 条过滤词，请先清空或移走`);
+  db.prepare('DELETE FROM filter_categories WHERE library = ?').run(name);
+  setSetting('filter_libraries', JSON.stringify(list.filter(l => l !== name)));
+  return getFilterLibraries();
+}
+// 获取指定库的类目列表（filter_categories 表 + filter_words 中实际存在的类目，去重合并）
+function getFilterCats(lib) {
+  const registered = db.prepare('SELECT category FROM filter_categories WHERE library = ? ORDER BY sort_order, category').all(lib).map(r => r.category);
+  const actual = db.prepare('SELECT DISTINCT category FROM filter_words WHERE library = ?').all(lib).map(r => r.category);
+  const set = new Set(registered);
+  for (const c of actual) set.add(c);
+  return [...set];
+}
+// 一次性迁移：品牌词并入通用过滤词库、行业词归类、类目表迁移、禁用分类迁移
+function migrateFilterLibraries() {
+  // 1. filter_words 加 library 列
+  try { db.exec(`ALTER TABLE filter_words ADD COLUMN library TEXT DEFAULT '通用词库'`); } catch { /* 列已存在 */ }
+  // 2. 品牌词 → filter_words(category='brand', library='通用词库')
+  const brandMigrated = getSetting('brand_merged_to_filter', '');
+  if (!brandMigrated) {
+    const brands = db.prepare('SELECT word, word_lower, note FROM brand_words').all();
+    const ins = db.prepare("INSERT OR IGNORE INTO filter_words(word, word_lower, category, library, note) VALUES(?, ?, 'brand', '通用词库', ?)");
+    for (const b of brands) ins.run(b.word, b.word_lower, b.note || '');
+    setSetting('brand_merged_to_filter', '1');
+  }
+  // 3. 行业词：library='行业词库'，category 由 ind_<id> 改为中文名
+  const indMigrated = getSetting('industry_migrated_to_lib', '');
+  if (!indMigrated) {
+    const inds = db.prepare('SELECT id, name FROM industry_categories').all();
+    for (const c of inds) {
+      const rows = db.prepare('SELECT id, word_lower FROM filter_words WHERE category = ?').all('ind_' + c.id);
+      const upd = db.prepare("UPDATE filter_words SET category = ?, library = '行业词库' WHERE id = ?");
+      for (const r of rows) {
+        const dup = db.prepare('SELECT id FROM filter_words WHERE word_lower = ? AND category = ? AND id != ?').get(r.word_lower, c.name, r.id);
+        if (!dup) upd.run(c.name, r.id);
+      }
+    }
+    db.prepare("UPDATE filter_words SET library = '行业词库' WHERE category LIKE 'ind_%'").run();
+    setSetting('industry_migrated_to_lib', '1');
+  }
+  // 4. 初始化过滤词库列表
+  if (!getSetting('filter_libraries', '')) setSetting('filter_libraries', JSON.stringify(['通用词库', '行业词库']));
+  // 5. 类目表迁移：行业类目 → filter_categories；通用词库默认类目
+  const catMigrated = getSetting('filter_cats_migrated', '');
+  if (!catMigrated) {
+    const inds = db.prepare('SELECT name FROM industry_categories').all();
+    const insInd = db.prepare("INSERT OR IGNORE INTO filter_categories(library, category, sort_order) VALUES('行业词库', ?, 0)");
+    for (const c of inds) insInd.run(c.name);
+    const genCats = ['info', 'platform', 'male', 'kid', 'query', 'brand', 'custom'];
+    const insGen = db.prepare("INSERT OR IGNORE INTO filter_categories(library, category, sort_order) VALUES('通用词库', ?, ?)");
+    genCats.forEach((c, i) => insGen.run(c, i));
+    setSetting('filter_cats_migrated', '1');
+  }
+  // 6. 禁用分类迁移：brand_kw → brand
+  const disabled = getDisabledCategories();
+  if (disabled.includes('brand_kw')) {
+    setSetting('disabled_categories', JSON.stringify(disabled.map(d => d === 'brand_kw' ? 'brand' : d)));
+  }
+}
+
+// ===== 默认表头模型初始化 =====
+const DEFAULT_MODEL_COLUMNS = [
+  { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
+  { field: 'search_index', title: '月均搜索指数' }, { field: 'bid', title: '市场出价' },
+  { field: 'tags', title: '推荐标签' }, { field: 'source_type', title: '来源类型' }
+];
+function initDefaultModels() {
+  // 迁移：旧版默认名"默认格式"改为"默认模板"
+  const old = db.prepare("SELECT id FROM header_models WHERE name = '默认格式'").get();
+  if (old) {
+    const dup = db.prepare("SELECT id FROM header_models WHERE name = '默认模板'").get();
+    if (!dup) db.prepare("UPDATE header_models SET name = '默认模板' WHERE id = ?").run(old.id);
+  }
+  const cnt = db.prepare('SELECT COUNT(*) AS c FROM header_models').get().c;
+  if (cnt > 0) return;
+  db.prepare('INSERT INTO header_models(name, columns) VALUES(?, ?)').run('默认模板', JSON.stringify(DEFAULT_MODEL_COLUMNS));
+}
+
+// ===== 设置读写 =====
+function getSetting(key, def = null) {
+  const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return r ? r.value : def;
+}
+function setSetting(key, value) {
+  db.prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)').run(key, String(value));
+}
+// 获取禁用的分类列表
+function getDisabledCategories() {
+  try { return JSON.parse(getSetting('disabled_categories', '[]')); } catch { return []; }
+}
+
+// ===== 排除词预计算（核心性能设计）=====
+function recomputeExcluded() {
+  const disabled = getDisabledCategories();
+  const rows = db.prepare('SELECT word, word_lower, category FROM filter_words').all()
+    .filter(r => !disabled.includes(r.category));
+  if (!rows.length) {
+    db.prepare("UPDATE staging SET is_excluded = 0, exclude_reason = ''").run();
+    return { total: 0, excluded: 0 };
+  }
+  // 建立词→分类映射（记录具体命中词）
+  const wordMap = new Map(); // word_lower -> { category, word }
+  for (const r of rows) {
+    if (!wordMap.has(r.word_lower)) wordMap.set(r.word_lower, { category: r.category, word: r.word });
+  }
+  const byCat = {};
+  for (const r of rows) { if (!byCat[r.category]) byCat[r.category] = []; byCat[r.category].push(r.word_lower); }
+  const regexes = {};
+  for (const [cat, words] of Object.entries(byCat)) {
+    const escaped = words.sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    regexes[cat] = new RegExp(escaped.join('|'), 'i');
+  }
+  const allWords = [...wordMap.keys()].sort((a, b) => b.length - a.length);
+  const allRegex = new RegExp(allWords.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
+  const stmts = {
+    clear: db.prepare("UPDATE staging SET is_excluded = 0, exclude_reason = ''"),
+    mark: db.prepare('UPDATE staging SET is_excluded = 1, exclude_reason = ? WHERE id = ?'),
+    getAll: db.prepare('SELECT id, keyword FROM staging')
+  };
+  stmts.clear.run();
+  const staging = stmts.getAll.all();
+  let excluded = 0;
+  db.prepare('BEGIN').run();
+  try {
+    for (const row of staging) {
+      const m = row.keyword.toLowerCase().match(allRegex);
+      if (m) {
+        const matched = m[0];
+        const info = wordMap.get(matched) || { category: 'other', word: matched };
+        stmts.mark.run(info.category + '|' + info.word, row.id);
+        excluded++;
+      }
+    }
+    db.prepare('COMMIT').run();
+  } catch (e) { db.prepare('ROLLBACK').run(); throw e; }
+  return { total: staging.length, excluded };
+}
+
+// ===== CSV 解析 =====
+function parseCSVLine(line) {
+  const result = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) { if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; } else cur += ch; }
+    else { if (ch === '"') inQ = true; else if (ch === ',') { result.push(cur); cur = ''; } else cur += ch; }
+  }
+  result.push(cur);
+  return result;
+}
+function parseCSV(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const lines = text.split(/\r\n|\r|\n/).filter(l => l.trim() !== '');
+  if (lines.length < 2) return null;
+  const headers = parseCSVLine(lines[0]).map(h => h.trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const vals = parseCSVLine(lines[i]);
+    const obj = {};
+    for (let j = 0; j < headers.length; j++) obj[headers[j]] = (vals[j] || '').trim();
+    rows.push(obj);
+  }
+  return { headers, rows };
+}
+// 解析 Excel（.xlsx/.xls）base64 内容，输出与 parseCSV 一致的 { headers, rows }
+// 优先取含"关键词"表头的 sheet（跳过说明页），否则回退第一个有数据的 sheet
+function parseExcel(base64) {
+  let wb;
+  try { wb = XLSX.read(Buffer.from(base64, 'base64'), { type: 'buffer' }); }
+  catch (e) { throw new Error('Excel 文件解析失败: ' + e.message); }
+  let fallback = null;
+  for (const name of wb.SheetNames) {
+    const ws = wb.Sheets[name];
+    if (!ws || !ws['!ref']) continue;
+    const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    if (!aoa.length || !aoa[0]) continue;
+    const headers = aoa[0].map(h => String(h == null ? '' : h).trim()).filter(h => h !== '');
+    if (!headers.length) continue;
+    const rows = [];
+    for (let i = 1; i < aoa.length; i++) {
+      const vals = aoa[i] || [];
+      if (vals.every(v => v == null || String(v).trim() === '')) continue; // 跳过空行
+      const obj = {};
+      for (let j = 0; j < headers.length; j++) obj[headers[j]] = String(vals[j] == null ? '' : vals[j]).trim();
+      rows.push(obj);
+    }
+    if (!rows.length) continue;
+    if (headers.includes('关键词')) return { headers, rows }; // 数据页优先
+    if (!fallback) fallback = { headers, rows };
+  }
+  return fallback;
+}
+function detectFormat(headers) {
+  const h = headers.join(',');
+  if (h.includes('推荐理由')) return 'A';
+  if (h.includes('来源') && !h.includes('路径')) return 'B';
+  if (h.includes('路径') || h.includes('节点')) return 'C';
+  return 'A';
+}
+function csvCell(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+// 导出表头配置：优先按 model_id 取模型列，否则读 settings 中的列定义，缺省返回 defaultCols
+function getExportColumns(p, defaultCols) {
+  if (p && p.model_id) {
+    const model = db.prepare('SELECT columns FROM header_models WHERE id = ?').get(p.model_id);
+    if (model) {
+      try {
+        const cols = JSON.parse(model.columns || '[]');
+        if (Array.isArray(cols) && cols.length) return cols;
+      } catch { /* 模型配置损坏则回退 */ }
+    }
+    throw new Error('所选模型不存在，请重新选择');
+  }
+  try {
+    const cfg = JSON.parse(getSetting('export_headers', 'null') || 'null');
+    if (cfg && Array.isArray(cfg.columns) && cfg.columns.length) return cfg.columns;
+  } catch { /* 配置损坏时回退默认 */ }
+  return defaultCols;
+}
+
+// ===== 统一 API 入口（替代 HTTP 路由，供 IPC 调用）=====
+// 入库SQL：基础列 + 自定义字段列，staging→keywords
+function promoteSql(where, library, category) {
+  const custom = getCustomFields();
+  const allCols = ['keyword', 'keyword_lower', 'competition', 'search_index', 'bid', 'tags', 'source_type', 'source_file', 'source_platform', ...custom];
+  const colList = allCols.join(', ');
+  const libExpr = library ? `'${String(library).replace(/'/g, "''")}'` : `'通用库'`;
+  const catExpr = category ? `'${String(category).replace(/'/g, "''")}'` : `''`;
+  return `INSERT OR IGNORE INTO keywords(${colList}, library, category) SELECT ${colList}, ${libExpr}, ${catExpr} FROM staging WHERE ${where}`;
+}
+// 获取表的列名列表（用于指标筛选安全检查）
+function getTableColumns(table) {
+  try { return db.prepare(`PRAGMA table_info(${table})`).all().map(r => r.name); } catch { return []; }
+}
+
+function buildStagingWhere(p) {
+  const where = []; const params = [];
+  const excl = String(p.excluded ?? '0');
+  if (excl === '0') where.push('is_excluded = 0');
+  else if (excl === '1') where.push('is_excluded = 1');
+  if (p.keyword) { where.push('keyword LIKE ?'); params.push('%' + p.keyword + '%'); }
+  if (p.comps) {
+    const list = String(p.comps).split(',').filter(Boolean);
+    if (list.length && list.length < 4) {
+      where.push('competition IN (' + list.map(() => '?').join(',') + ')');
+      params.push(...list);
+    }
+  }
+  if (p.search_min) { where.push('search_index >= ?'); params.push(parseInt(p.search_min) || 0); }
+  if (p.search_max) { where.push('search_index <= ?'); params.push(parseInt(p.search_max) || 0); }
+  if (p.bid_max) { where.push('bid <= ?'); params.push(parseFloat(p.bid_max) || 0); }
+  if (p.srcs) {
+    const list = String(p.srcs).split(',').filter(Boolean);
+    if (list.length === 1) { where.push('source_type = ?'); params.push(list[0]); }
+    else if (list.length > 1) { where.push('source_type IN (' + list.map(() => '?').join(',') + ')'); params.push(...list); }
+  }
+  if (p.platform) { where.push('source_platform = ?'); params.push(p.platform); }
+  // 指标筛选（自定义字段 min/max 范围）
+  if (p.metric_filters) {
+    try {
+      const mf = JSON.parse(p.metric_filters);
+      const stagingCols = getTableColumns('staging');
+      for (const [field, range] of Object.entries(mf)) {
+        if (!stagingCols.includes(field)) continue;
+        if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
+        if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
+      }
+    } catch {}
+  }
+  // 枚举型指标筛选（competition 等选项型字段，通用 IN 匹配）
+  if (p.enum_filters) {
+    try {
+      const ef = JSON.parse(p.enum_filters);
+      const stagingCols = getTableColumns('staging');
+      for (const [field, vals] of Object.entries(ef)) {
+        if (!Array.isArray(vals) || !vals.length || !stagingCols.includes(field)) continue;
+        where.push(`"${field}" IN (` + vals.map(() => '?').join(',') + ')');
+        params.push(...vals.map(String));
+      }
+    } catch {}
+  }
+  return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+// 已入库关键词筛选条件（与暂存表标准统一：comps/srcs/search_max/bid_max）
+// 额外支持 FTS5 子串搜索（≥3字 MATCH，短词 LIKE）
+function buildKeywordsWhere(p) {
+  const where = ['status = 1']; const params = [];
+  if (p.keyword) {
+    const kw = String(p.keyword).trim();
+    if (kw.length >= 3) {
+      where.push('id IN (SELECT rowid FROM keywords_fts WHERE keyword MATCH ?)');
+      params.push('"' + kw.replace(/"/g, '""') + '"');
+    } else {
+      where.push('keyword LIKE ?'); params.push('%' + kw + '%');
+    }
+  }
+  if (p.comps) {
+    const list = String(p.comps).split(',').filter(Boolean);
+    if (list.length && list.length < 4) {
+      where.push('competition IN (' + list.map(() => '?').join(',') + ')');
+      params.push(...list);
+    }
+  } else if (p.comp) {
+    where.push('competition = ?'); params.push(p.comp);
+  }
+  if (p.search_min) { where.push('search_index >= ?'); params.push(parseInt(p.search_min) || 0); }
+  if (p.search_max) { where.push('search_index <= ?'); params.push(parseInt(p.search_max) || 0); }
+  if (p.bid_max) { where.push('bid <= ?'); params.push(parseFloat(p.bid_max) || 0); }
+  if (p.srcs) {
+    const list = String(p.srcs).split(',').filter(Boolean);
+    if (list.length === 1) { where.push('source_type = ?'); params.push(list[0]); }
+    else if (list.length > 1) { where.push('source_type IN (' + list.map(() => '?').join(',') + ')'); params.push(...list); }
+  }
+  if (p.platform) { where.push('source_platform = ?'); params.push(p.platform); }
+  if (p.library) { where.push('library = ?'); params.push(p.library); }
+  if (p.category) { where.push('category = ?'); params.push(p.category); }
+  // 指标筛选（自定义字段 min/max 范围）
+  if (p.metric_filters) {
+    try {
+      const mf = JSON.parse(p.metric_filters);
+      const kwCols = getTableColumns('keywords');
+      for (const [field, range] of Object.entries(mf)) {
+        if (!kwCols.includes(field)) continue;
+        if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
+        if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
+      }
+    } catch {}
+  }
+  // 枚举型指标筛选（competition 等选项型字段，通用 IN 匹配）
+  if (p.enum_filters) {
+    try {
+      const ef = JSON.parse(p.enum_filters);
+      const kwCols = getTableColumns('keywords');
+      for (const [field, vals] of Object.entries(ef)) {
+        if (!Array.isArray(vals) || !vals.length || !kwCols.includes(field)) continue;
+        where.push(`"${field}" IN (` + vals.map(() => '?').join(',') + ')');
+        params.push(...vals.map(String));
+      }
+    } catch {}
+  }
+  return { where: 'WHERE ' + where.join(' AND '), params };
+}
+
+function handleAPI(action, p = {}) {
+  switch (action) {
+    // --- 导入预检：解析表头+自动匹配（不写入数据） ---
+    case 'import:preview': {
+      const files = Array.isArray(p.files) ? p.files : [p];
+      const allHeaders = []; const headerSet = new Set();
+      const fileInfos = [];
+      for (const f of files) {
+        let parsed;
+        if (f.excel) parsed = parseExcel(f.excel);
+        else parsed = parseCSV(f.content || '');
+        if (!parsed) continue;
+        fileInfos.push({ filename: f.filename || f.fileName || 'unknown', headers: parsed.headers, rowCount: parsed.rows.length });
+        for (const h of parsed.headers) { if (!headerSet.has(h)) { headerSet.add(h); allHeaders.push(h); } }
+      }
+      if (!fileInfos.length) throw new Error('没有可解析的文件');
+      const STD_TITLE_MAP = {
+        '关键词': 'keyword', '竞争指数': 'competition',
+        '月均搜索指数': 'search_index', '月搜索指数': 'search_index', '搜索指数': 'search_index',
+        '市场出价': 'bid', '出价': 'bid',
+        '推荐标签': 'tags', '推荐理由': 'tags',
+        '来源类型': 'source_type', '来源': 'source_type',
+      };
+      const customFields = getCustomFields();
+      const fieldTitles = getCustomFieldTitles();
+      // 构建中文标题 → 英文字段名映射（标准字段 + 自定义字段），用于按标题自动匹配
+      const titleToField = {};
+      const STD_FIELDS_ARR = [
+        { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
+        { field: 'search_index', title: '月均搜索指数' }, { field: 'search_index', title: '搜索指数' },
+        { field: 'bid', title: '市场出价' }, { field: 'bid', title: '出价' },
+        { field: 'tags', title: '推荐标签' }, { field: 'tags', title: '推荐理由' },
+        { field: 'source_type', title: '来源类型' }, { field: 'source_type', title: '来源' },
+        { field: 'note', title: '备注' },
+      ];
+      for (const sf of STD_FIELDS_ARR) titleToField[sf.title] = sf.field;
+      for (const f of customFields) { const t = fieldTitles[f] || getFieldTitle(f); if (t) titleToField[t] = f; }
+      const matches = {};
+      for (const h of allHeaders) {
+        if (STD_TITLE_MAP[h]) matches[h] = { field: STD_TITLE_MAP[h], type: 'std' };
+        else if (titleToField[h]) matches[h] = { field: titleToField[h], type: customFields.includes(titleToField[h]) ? 'custom' : 'std' };
+        else matches[h] = { field: suggestFieldName(h), type: 'new' };
+      }
+      // 选了模板时，用模板映射覆盖自动匹配
+      if (p.model_id) {
+        const model = db.prepare('SELECT columns FROM header_models WHERE id = ?').get(p.model_id);
+        if (model) {
+          try {
+            const cols = JSON.parse(model.columns || '[]');
+            for (const c of cols) {
+              if (c.field && c.title && matches[c.title] !== undefined) {
+                matches[c.title] = { field: c.field, type: 'model' };
+              }
+            }
+          } catch {}
+        }
+      }
+      const STD_FIELDS = [
+        { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
+        { field: 'search_index', title: '月均搜索指数' }, { field: 'bid', title: '市场出价' },
+        { field: 'tags', title: '推荐标签' }, { field: 'source_type', title: '来源类型' },
+      ];
+      return {
+        files: fileInfos, headers: allHeaders, matches,
+        fields: [...STD_FIELDS, ...customFields.map(f => ({ field: f, title: fieldTitles[f] || getFieldTitle(f) || f }))],
+        sources: getImportSources(),
+      };
+    }
+    // --- 导入CSV ---
+    case 'import': {
+      const files = Array.isArray(p.files) ? p.files : [p];
+      // 确定列映射 field -> csv列名（优先 column_mapping 向导，其次 model_id，兼容旧 import_headers）
+      let fieldMap = null;
+      let resolvedMapping = null; // header → 实际英文字段名（用于累计 imported_columns）
+      if (p.column_mapping) {
+        // 列映射向导确认的映射：header → field，'__new__' 表示新增自定义字段（用中文表头自动生成英文名）
+        const STD_SET = new Set(['keyword', 'competition', 'search_index', 'bid', 'tags', 'source_type', 'note', 'source_file', 'source_platform']);
+        const existingCustom = getCustomFields();
+        const fieldResolve = {}; // header → 实际数据库字段（以 header 为 key，避免多个 '__new__' 互相覆盖）
+        for (const [header, val] of Object.entries(p.column_mapping)) {
+          if (!val) continue;
+          if (val === '__new__') {
+            try { const r = addCustomField(header); fieldResolve[header] = r.field; } catch { fieldResolve[header] = suggestFieldName(header); }
+          } else if (STD_SET.has(val) || existingCustom.includes(val)) {
+            fieldResolve[header] = val;
+          } else {
+            try { const r = addCustomField(val); fieldResolve[header] = r.field; } catch { fieldResolve[header] = val; }
+          }
+        }
+        fieldMap = {};
+        resolvedMapping = {};
+        for (const [header, val] of Object.entries(p.column_mapping)) {
+          if (val) {
+            const actual = fieldResolve[header] || val;
+            fieldMap[actual] = header;
+            resolvedMapping[header] = actual;
+          }
+        }
+        if (!fieldMap.keyword) throw new Error('必须映射关键词列');
+      } else if (p.model_id) {
+        const model = db.prepare('SELECT columns FROM header_models WHERE id = ?').get(p.model_id);
+        if (!model) throw new Error('所选模型不存在');
+        try {
+          const cols = JSON.parse(model.columns || '[]');
+          fieldMap = {};
+          cols.forEach(c => { if (c.field && c.title) fieldMap[c.field] = c.title; });
+        } catch { fieldMap = {}; }
+        if (!fieldMap.keyword) throw new Error('模型缺少 keyword 列映射');
+      } else if (p.customHeaders) {
+        try {
+          const cfg = JSON.parse(getSetting('import_headers', 'null') || 'null');
+          if (cfg && Array.isArray(cfg.columns) && cfg.columns.length) {
+            fieldMap = {};
+            cfg.columns.forEach(c => { if (c.field && c.title) fieldMap[c.field] = c.title; });
+          }
+        } catch { /* 配置损坏时回退标准格式 */ }
+      }
+      const customFields = getCustomFields();
+      // 先解析所有文件，检查未映射列（不写入任何数据）
+      const parsedFiles = [];
+      for (const f of files) {
+        let parsed;
+        if (f.excel) parsed = parseExcel(f.excel);
+        else parsed = parseCSV(f.content || '');
+        if (!parsed) continue;
+        parsedFiles.push({ filename: f.filename || f.fileName || 'unknown', parsed });
+      }
+      if (fieldMap && !p.ignoreUnmapped) {
+        const mappedTitles = new Set(Object.values(fieldMap));
+        const unmapped = new Set();
+        for (const pf of parsedFiles) {
+          for (const h of pf.parsed.headers) {
+            if (!mappedTitles.has(h)) unmapped.add(h);
+          }
+        }
+        if (unmapped.size) {
+          return { ok: false, unmapped: [...unmapped], modelId: p.model_id || null, needMapping: true };
+        }
+      }
+      let totalParsed = 0; const batchNames = [];
+      const insBatch = db.prepare('INSERT INTO import_batches(file_name, file_format, total_rows) VALUES(?, ?, ?)');
+      // 动态构建 INSERT（含自定义字段列）
+      const baseCols = 'keyword, keyword_lower, competition, search_index, bid, tags, source_type, source_file, source_platform, batch_id';
+      const customColSql = customFields.length ? ', ' + customFields.join(', ') : '';
+      const customPh = customFields.length ? ', ' + customFields.map(() => '?').join(', ') : '';
+      const insStg = db.prepare(`INSERT OR IGNORE INTO staging(${baseCols}${customColSql}) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?${customPh})`);
+      for (const pf of parsedFiles) {
+        const isExcel = /\.(xlsx|xls)$/i.test(pf.filename);
+        const baseFmt = fieldMap ? 'CUSTOM' : detectFormat(pf.parsed.headers);
+        const fmt = baseFmt + (isExcel ? '(Excel)' : '');
+        const info = insBatch.run(pf.filename, fmt, pf.parsed.rows.length);
+        const bid = Number(info.lastInsertRowid);
+        batchNames.push(pf.filename);
+        db.prepare('BEGIN').run();
+        for (const r of pf.parsed.rows) {
+          let rec = { keyword: '', competition: '', search: 0, bid: 0, tags: '[]', src: '' };
+          const customVals = [];
+          if (fieldMap) {
+            rec.keyword = r[fieldMap.keyword] || '';
+            rec.competition = r[fieldMap.competition] || '';
+            rec.search = parseInt(r[fieldMap.search_index]) || 0;
+            rec.bid = parseFloat(r[fieldMap.bid]) || 0;
+            rec.tags = JSON.stringify((r[fieldMap.tags] || '').split('|').map(t => t.trim()).filter(Boolean));
+            rec.src = r[fieldMap.source_type] || '';
+            for (const cf of customFields) customVals.push(r[fieldMap[cf]] != null ? String(r[fieldMap[cf]]) : '');
+          } else {
+            for (const cf of customFields) customVals.push('');
+            if (baseFmt === 'A') {
+              rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
+              rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
+              rec.tags = JSON.stringify((r['推荐理由'] || '').split('|').map(t => t.trim()).filter(Boolean));
+            } else if (baseFmt === 'B') {
+              rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
+              rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
+              rec.src = r['来源'] || '';
+            } else if (baseFmt === 'C') {
+              rec.keyword = r['关键词'] || ''; rec.search = parseInt(r['月搜索指数']) || 0;
+            }
+          }
+          if (rec.keyword) {
+            insStg.run(rec.keyword, rec.keyword.toLowerCase(), rec.competition, rec.search, rec.bid, rec.tags, rec.src, pf.filename, p.source_platform || '', bid, ...customVals);
+            totalParsed++;
+          }
+        }
+        db.prepare('COMMIT').run();
+      }
+      // 累计导入列（列设置动态化）+ 来源平台
+      if (resolvedMapping) {
+        const beforeFields = new Set(getImportColumns().map(c => c.field)); // 记录导入前已有字段
+        mergeImportColumns(resolvedMapping);
+        // 对本次新增字段自动检测类型（去重值判断 range/enum/text）
+        const newFields = [...new Set(Object.values(resolvedMapping))].filter(f => f && !beforeFields.has(f));
+        if (newFields.length) detectColumnTypes(newFields);
+      }
+      if (p.source_platform) addImportSource(p.source_platform);
+      // 自动清理导入批次：仅保留近30条
+      db.prepare(`DELETE FROM import_batches WHERE id NOT IN (SELECT id FROM import_batches ORDER BY id DESC LIMIT 30)`).run();
+      const result = recomputeExcluded();
+      return { ok: true, imported: totalParsed, files: batchNames, ...result };
+    }
+    // --- 暂存表查询 ---
+    case 'staging:list': {
+      const { where, params } = buildStagingWhere(p);
+      const page = Math.max(1, parseInt(p.page) || 1);
+      const pageSize = Math.min(1000, Math.max(10, parseInt(p.limit) || 50));
+      const sort = ['search_index', 'bid', 'keyword', 'competition', 'tags', 'id'].includes(p.sort) ? p.sort : (getTableColumns('staging').includes(p.sort) ? p.sort : 'search_index');
+      const dir = p.dir === 'asc' ? 'ASC' : 'DESC';
+      const total = db.prepare('SELECT COUNT(*) AS c FROM staging ' + where).get(...params).c;
+      const rows = db.prepare(`SELECT * FROM staging ${where} ORDER BY ${sort} ${dir} LIMIT ? OFFSET ?`)
+        .all(...params, pageSize, (page - 1) * pageSize);
+      rows.forEach(r => {
+        r.source = r.source_type;
+        try { r.tags = JSON.parse(r.tags || '[]').join(','); } catch { r.tags = ''; }
+      });
+      const stats = {
+        total: db.prepare('SELECT COUNT(*) AS c FROM staging').get().c,
+        excluded: db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 1').get().c,
+        kept: db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 0').get().c
+      };
+      return { rows, total, page, pageSize, stats };
+    }
+    // --- 清空暂存 ---
+    case 'staging:clear':
+      db.prepare('DELETE FROM staging').run();
+      return { ok: true };
+    // --- 入库：暂存→主表 ---
+    case 'keywords:promote': {
+      const library = String(p.library || '').trim();
+      if (!library) throw new Error('请选择要入库的词库');
+      const category = String(p.category || '').trim();
+      let where = 'is_excluded = 0'; const params = [];
+      if (Array.isArray(p.ids) && p.ids.length) {
+        where += ' AND id IN (' + p.ids.map(() => '?').join(',') + ')';
+        params.push(...p.ids);
+      }
+      const keptTotal = db.prepare(`SELECT COUNT(*) AS c FROM staging WHERE ${where}`).get(...params).c;
+      const r = db.prepare(promoteSql(where, library, category)).run(...params);
+      return { ok: true, promoted: r.changes, skipped: keptTotal - r.changes };
+    }
+    // --- 主表查询 ---
+    case 'keywords:list': {
+      const { where, params } = buildKeywordsWhere(p);
+      const page = Math.max(1, parseInt(p.page) || 1);
+      const pageSize = Math.min(1000, Math.max(10, parseInt(p.limit) || 50));
+      const sort = ['search_index', 'bid', 'keyword', 'competition', 'created_at', 'id'].includes(p.sort) ? p.sort : (getTableColumns('keywords').includes(p.sort) ? p.sort : 'created_at');
+      const dir = p.dir === 'asc' ? 'ASC' : 'DESC';
+      const total = db.prepare('SELECT COUNT(*) AS c FROM keywords ' + where).get(...params).c;
+      const rows = db.prepare(`SELECT * FROM keywords ${where} ORDER BY ${sort} ${dir} LIMIT ? OFFSET ?`)
+        .all(...params, pageSize, (page - 1) * pageSize);
+      rows.forEach(r => {
+        r.source = r.source_type;
+        try { r.tags = JSON.parse(r.tags || '[]').join(','); } catch { r.tags = ''; }
+        r.created_at = r.created_at ? new Date(r.created_at * 1000).toLocaleString('zh-CN', { hour12: false }) : '';
+      });
+      const stats = { total: db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1').get().c };
+      return { rows, total, page, pageSize, stats };
+    }
+    // --- 主表删除 ---
+    case 'keywords:delete':
+      if (Array.isArray(p.ids) && p.ids.length) {
+        const ph = p.ids.map(() => '?').join(',');
+        db.prepare(`DELETE FROM keywords WHERE id IN (${ph})`).run(...p.ids);
+      }
+      return { ok: true };
+    // --- 品牌词库（已合并到通用过滤词库 category='brand'，保留 API 兼容） ---
+    case 'brand:list': {
+      const page = Math.max(1, parseInt(p.page) || 1);
+      const pageSize = Math.min(1000, Math.max(20, parseInt(p.pageSize) || 100));
+      let w = "WHERE library = '通用词库' AND category = 'brand'"; const params = [];
+      if (p.keyword) { w += ' AND word LIKE ?'; params.push('%' + p.keyword + '%'); }
+      const total = db.prepare('SELECT COUNT(*) AS c FROM filter_words ' + w).get(...params).c;
+      const rows = db.prepare(`SELECT id, word, word_lower, note, created_at FROM filter_words ${w} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...params, pageSize, (page - 1) * pageSize);
+      return { rows, total, page, pageSize };
+    }
+    case 'brand:add': {
+      const raw = Array.isArray(p.words) ? p.words.join(',') : (p.words || '');
+      const words = raw.split(/[,，\n]/).map(w => w.trim()).filter(Boolean);
+      const ins = db.prepare("INSERT OR IGNORE INTO filter_words(word, word_lower, category, library, note) VALUES(?, ?, 'brand', '通用词库', ?)");
+      let added = 0;
+      for (const w of words) { const r = ins.run(w, w.toLowerCase(), p.note || ''); if (r.changes) added++; }
+      if (added) recomputeExcluded();
+      return { ok: true, added, duplicates: words.length - added };
+    }
+    case 'brand:delete':
+      if (Array.isArray(p.ids) && p.ids.length) {
+        db.prepare('DELETE FROM filter_words WHERE id IN (' + p.ids.map(() => '?').join(',') + ')').run(...p.ids);
+        recomputeExcluded();
+      }
+      return { ok: true };
+    // --- 过滤词库 ---
+    case 'filter:list': {
+      const lib = p.library || '通用词库';
+      let w = 'WHERE library = ?'; const params = [lib];
+      if (p.category) { w += ' AND category = ?'; params.push(p.category); }
+      if (p.keyword) { w += ' AND word LIKE ?'; params.push('%' + p.keyword + '%'); }
+      const rows = db.prepare(`SELECT * FROM filter_words ${w} ORDER BY category, id`).all(...params);
+      const cats = getFilterCats(lib).map(c => ({
+        category: c,
+        count: db.prepare('SELECT COUNT(*) AS c FROM filter_words WHERE library = ? AND category = ?').get(lib, c).c
+      }));
+      const total = db.prepare('SELECT COUNT(*) AS c FROM filter_words WHERE library = ?').get(lib).c;
+      return { rows, cats, total };
+    }
+    case 'filter:add': {
+      const raw = Array.isArray(p.words) ? p.words.join(',') : (p.words || '');
+      const words = raw.split(/[,，\n]/).map(w => w.trim()).filter(Boolean);
+      const lib = p.library || '通用词库';
+      const cat = p.category || 'custom';
+      // 确保类目已注册
+      db.prepare('INSERT OR IGNORE INTO filter_categories(library, category) VALUES(?, ?)').run(lib, cat);
+      const ins = db.prepare('INSERT OR IGNORE INTO filter_words(word, word_lower, category, library) VALUES(?, ?, ?, ?)');
+      let added = 0;
+      for (const w of words) { const r = ins.run(w, w.toLowerCase(), cat, lib); if (r.changes) added++; }
+      if (added) recomputeExcluded();
+      return { ok: true, added, duplicates: words.length - added };
+    }
+    case 'filter:delete':
+      if (Array.isArray(p.ids) && p.ids.length) {
+        db.prepare('DELETE FROM filter_words WHERE id IN (' + p.ids.map(() => '?').join(',') + ')').run(...p.ids);
+        recomputeExcluded();
+      }
+      return { ok: true };
+    // --- 过滤词库管理（多库） ---
+    case 'filter:library:list': {
+      const libs = getFilterLibraries();
+      const counts = {};
+      for (const lib of libs) counts[lib] = db.prepare('SELECT COUNT(*) AS c FROM filter_words WHERE library = ?').get(lib).c;
+      return { libraries: libs, counts };
+    }
+    case 'filter:library:add':
+      return { libraries: addFilterLibrary(p.name), added: String(p.name || '').trim() };
+    case 'filter:library:delete':
+      return { libraries: deleteFilterLibrary(p.name) };
+    // --- 过滤词类目管理（任意库下可新建类目） ---
+    case 'filter:cat:add': {
+      const name = String(p.name || '').trim();
+      if (!name) throw new Error('类目名称不能为空');
+      const lib = p.library || '通用词库';
+      const libs = getFilterLibraries();
+      if (!libs.includes(lib)) throw new Error('词库不存在');
+      const exist = db.prepare('SELECT COUNT(*) AS c FROM filter_categories WHERE library = ? AND category = ?').get(lib, name).c;
+      const inWords = db.prepare('SELECT COUNT(*) AS c FROM filter_words WHERE library = ? AND category = ?').get(lib, name).c;
+      if (exist || inWords) throw new Error('该类目已存在');
+      const maxOrder = db.prepare('SELECT MAX(sort_order) AS m FROM filter_categories WHERE library = ?').get(lib).m || 0;
+      db.prepare('INSERT INTO filter_categories(library, category, sort_order) VALUES(?, ?, ?)').run(lib, name, maxOrder + 1);
+      return { ok: true, name, library: lib };
+    }
+    case 'filter:cat:delete': {
+      const name = String(p.name || '').trim();
+      const lib = p.library || '通用词库';
+      if (!name) throw new Error('缺少类目名称');
+      db.prepare('DELETE FROM filter_categories WHERE library = ? AND category = ?').run(lib, name);
+      db.prepare('DELETE FROM filter_words WHERE library = ? AND category = ?').run(lib, name);
+      recomputeExcluded();
+      return { ok: true };
+    }
+    // --- 行业类目管理 ---
+    case 'category:list': {
+      const rows = db.prepare(`
+        SELECT c.id, c.name, c.created_at,
+          (SELECT COUNT(*) FROM filter_words f WHERE f.category = 'ind_' || c.id) AS word_count
+        FROM industry_categories c ORDER BY c.id DESC
+      `).all();
+      return { rows };
+    }
+    case 'category:add': {
+      const name = String(p.name || '').trim();
+      if (!name) throw new Error('类目名称不能为空');
+      const r = db.prepare('INSERT INTO industry_categories(name) VALUES(?)').run(name);
+      return { ok: true, id: Number(r.lastInsertRowid), name };
+    }
+    case 'category:delete': {
+      const id = parseInt(p.id);
+      if (!id) throw new Error('缺少类目ID');
+      db.prepare("DELETE FROM filter_words WHERE category = ?").run('ind_' + id);
+      db.prepare('DELETE FROM industry_categories WHERE id = ?').run(id);
+      recomputeExcluded();
+      return { ok: true };
+    }
+    case 'category:rename': {
+      const id = parseInt(p.id);
+      const name = String(p.name || '').trim();
+      if (!id || !name) throw new Error('参数不完整');
+      db.prepare('UPDATE industry_categories SET name = ? WHERE id = ?').run(name, id);
+      return { ok: true };
+    }
+    // --- 统计 ---
+    case 'stats':
+      return {
+        keywords: db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1').get().c,
+        staging: db.prepare('SELECT COUNT(*) AS c FROM staging').get().c,
+        staging_excluded: db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 1').get().c,
+        brand_words: db.prepare("SELECT COUNT(*) AS c FROM filter_words WHERE category = 'brand'").get().c,
+        filter_words: db.prepare('SELECT COUNT(*) AS c FROM filter_words').get().c,
+        batches: db.prepare('SELECT COUNT(*) AS c FROM import_batches').get().c
+      };
+    // --- 导出（返回CSV字符串，主进程负责保存）---
+    case 'export': {
+      const { where, params } = buildKeywordsWhere(p);
+      const rows = db.prepare('SELECT * FROM keywords ' + where + ' ORDER BY search_index DESC').all(...params);
+      const colCfg = getExportColumns(p, [
+        { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
+        { field: 'search_index', title: '月均搜索指数' }, { field: 'bid', title: '市场出价' },
+        { field: 'tags', title: '推荐标签' }, { field: 'source_type', title: '来源类型' },
+        { field: 'source_file', title: '来源文件' }, { field: 'note', title: '备注' },
+        { field: 'created_at', title: '入库时间' }
+      ]);
+      const lines = ['\uFEFF' + colCfg.map(c => csvCell(c.title)).join(',')];
+      for (const r of rows) {
+        const cells = colCfg.map(c => {
+          let v = r[c.field];
+          if (c.field === 'tags') { try { v = JSON.parse(v || '[]').join('|'); } catch { v = ''; } }
+          if (c.field === 'created_at' && v) v = new Date(v * 1000).toLocaleString('zh-CN');
+          return csvCell(v);
+        });
+        lines.push(cells.join(','));
+      }
+      return { csv: lines.join('\r\n'), count: rows.length };
+    }
+    // --- 设置 ---
+    case 'settings:get':
+      return { value: getSetting(p.key, p.def !== undefined ? p.def : null) };
+    case 'settings:set':
+      setSetting(p.key, p.value);
+      return { ok: true };
+    case 'settings:toggleCategory': {
+      const disabled = getDisabledCategories();
+      const cat = String(p.category || '');
+      const idx = disabled.indexOf(cat);
+      if (p.enabled && idx >= 0) disabled.splice(idx, 1);
+      else if (!p.enabled && idx < 0) disabled.push(cat);
+      setSetting('disabled_categories', JSON.stringify(disabled));
+      recomputeExcluded();
+      return { ok: true, disabled };
+    }
+    // --- 表头模型管理 ---
+    case 'model:list': {
+      const rows = db.prepare('SELECT id, name, columns, created_at FROM header_models ORDER BY id').all();
+      rows.forEach(r => { try { r.columns = JSON.parse(r.columns || '[]'); } catch { r.columns = []; } });
+      const titles = getCustomFieldTitles();
+      return { rows, customFields: getCustomFields().map(f => ({ field: f, title: titles[f] || getFieldTitle(f) || f })) };
+    }
+    case 'model:save': {
+      const name = String(p.name || '').trim();
+      if (!name) throw new Error('模型名称不能为空');
+      let columns = p.columns;
+      if (typeof columns === 'string') { try { columns = JSON.parse(columns); } catch { columns = []; } }
+      if (!Array.isArray(columns) || !columns.length) throw new Error('模型至少需要一列');
+      if (!columns.find(c => c.field === 'keyword')) throw new Error('模型必须包含 keyword 列');
+      const cleanCols = columns.filter(c => c.field && c.title).map(c => ({ field: String(c.field), title: String(c.title) }));
+      if (p.id) {
+        const exist = db.prepare('SELECT id FROM header_models WHERE id = ?').get(p.id);
+        if (!exist) throw new Error('模型不存在');
+        db.prepare('UPDATE header_models SET name = ?, columns = ? WHERE id = ?').run(name, JSON.stringify(cleanCols), p.id);
+        return { ok: true, id: p.id };
+      }
+      const r = db.prepare('INSERT INTO header_models(name, columns) VALUES(?, ?)').run(name, JSON.stringify(cleanCols));
+      return { ok: true, id: Number(r.lastInsertRowid) };
+    }
+    case 'model:delete': {
+      const id = parseInt(p.id);
+      if (!id) throw new Error('缺少模型ID');
+      const cnt = db.prepare('SELECT COUNT(*) AS c FROM header_models').get().c;
+      if (cnt <= 1) throw new Error('至少保留一个模型');
+      db.prepare('DELETE FROM header_models WHERE id = ?').run(id);
+      return { ok: true };
+    }
+    // --- 自定义字段管理 ---
+    case 'fields:listCustom': {
+      const titles = getCustomFieldTitles();
+      return { fields: getCustomFields().map(f => ({ field: f, title: titles[f] || getFieldTitle(f) || f })) };
+    }
+    case 'fields:addCustom': {
+      const r = addCustomField(p.name || p.field);
+      return r;
+    }
+    case 'fields:suggest': {
+      // 根据中文列名返回建议的英文字段名（前端实时预览用）
+      return { field: suggestFieldName(String(p.title || '').trim()) };
+    }
+    // --- 来源平台管理 ---
+    case 'sources:list':
+      return { sources: getImportSources() };
+    case 'sources:add':
+      return { sources: addImportSource(p.name) };
+    // --- 累计导入列（列设置动态化）---
+    case 'columns:list':
+      return { columns: getImportColumns() };
+    // 手动设置字段类型（range/enum/text）
+    case 'columns:setType': {
+      const cols = getImportColumns();
+      const col = cols.find(c => c.field === p.field);
+      if (!col) throw new Error('字段不存在');
+      if (!['range', 'enum', 'text'].includes(p.type)) throw new Error('无效类型');
+      col.type = p.type;
+      setSetting('imported_columns', JSON.stringify(cols));
+      return { columns: cols };
+    }
+    // 获取某字段的枚举选项（去重值列表）
+    case 'columns:options':
+      return { field: p.field, options: getColumnOptions(p.field) };
+    // --- 已入库关键词词库管理 ---
+    case 'library:list': {
+      const libs = getLibraries();
+      const counts = {};
+      const cats = getLibCategories();
+      for (const lib of libs) {
+        counts[lib] = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE library = ? AND status = 1').get(lib).c;
+      }
+      return { libraries: libs, counts, categories: cats };
+    }
+    case 'library:add':
+      return { libraries: addLibrary(p.name), added: String(p.name || '').trim() };
+    case 'library:delete':
+      return { libraries: deleteLibrary(p.name) };
+    // --- 词库类目管理 ---
+    case 'library:cat:add':
+      return { categories: addLibCategory(p.library, p.name) };
+    case 'library:cat:delete':
+      return { categories: deleteLibCategory(p.library, p.name) };
+    // --- 暂存导出（下载筛选好的保留词）---
+    case 'staging:export': {
+      const { where, params } = buildStagingWhere({ ...p, excluded: '0' });
+      const rows = db.prepare(`SELECT * FROM staging ${where} ORDER BY search_index DESC`).all(...params);
+      const colCfg = getExportColumns(p, [
+        { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
+        { field: 'search_index', title: '月均搜索指数' }, { field: 'bid', title: '市场出价' },
+        { field: 'tags', title: '推荐标签' }, { field: 'source_type', title: '来源类型' }
+      ]);
+      const lines = ['\uFEFF' + colCfg.map(c => csvCell(c.title)).join(',')];
+      for (const r of rows) {
+        const cells = colCfg.map(c => {
+          let v = r[c.field];
+          if (c.field === 'tags') { try { v = JSON.parse(v || '[]').join('|'); } catch { v = ''; } }
+          return csvCell(v);
+        });
+        lines.push(cells.join(','));
+      }
+      return { csv: lines.join('\r\n'), count: rows.length };
+    }
+    // --- 暂存单条/多条入库 ---
+    case 'staging:promoteIds': {
+      if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
+      const library = String(p.library || '').trim();
+      if (!library) throw new Error('请选择要入库的词库');
+      const category = String(p.category || '').trim();
+      const ph = p.ids.map(() => '?').join(',');
+      const r = db.prepare(promoteSql('id IN (' + ph + ')', library, category)).run(...p.ids);
+      return { ok: true, promoted: r.changes, skipped: p.ids.length - r.changes };
+    }
+    // --- 暂存单条/多条手动排除/恢复 ---
+    case 'staging:markExcluded': {
+      if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
+      const ph = p.ids.map(() => '?').join(',');
+      if (p.excluded) {
+        db.prepare(`UPDATE staging SET is_excluded = 1, exclude_reason = ? WHERE id IN (${ph})`).run('manual|手动标记', ...p.ids);
+      } else {
+        db.prepare(`UPDATE staging SET is_excluded = 0, exclude_reason = '' WHERE id IN (${ph})`).run(...p.ids);
+      }
+      return { ok: true };
+    }
+    // --- 关键词备注 ---
+    case 'keywords:note': {
+      const id = parseInt(p.id);
+      if (!id) throw new Error('缺少关键词ID');
+      db.prepare('UPDATE keywords SET note = ?, updated_at = unixepoch() WHERE id = ?').run(p.note || '', id);
+      return { ok: true };
+    }
+    // --- 关键词移动（词库/类目）---
+    case 'keywords:move': {
+      if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
+      const ph = p.ids.map(() => '?').join(',');
+      const sets = []; const params = [];
+      if (p.library) { sets.push('library = ?'); params.push(p.library); }
+      if (p.category !== undefined) { sets.push('category = ?'); params.push(String(p.category || '')); }
+      if (!sets.length) throw new Error('未指定移动目标');
+      sets.push('updated_at = unixepoch()');
+      db.prepare(`UPDATE keywords SET ${sets.join(', ')} WHERE id IN (${ph})`).run(...params, ...p.ids);
+      return { ok: true };
+    }
+    // --- 导入批次管理 ---
+    case 'batch:list': {
+      const rows = db.prepare(`
+        SELECT b.*, (SELECT COUNT(*) FROM staging s WHERE s.batch_id = b.id) AS staging_count
+        FROM import_batches b ORDER BY b.id DESC LIMIT 30
+      `).all();
+      return { rows };
+    }
+    case 'batch:delete': {
+      const id = parseInt(p.id);
+      if (!id) throw new Error('缺少批次ID');
+      db.prepare('DELETE FROM staging WHERE batch_id = ?').run(id);
+      db.prepare('DELETE FROM import_batches WHERE id = ?').run(id);
+      return { ok: true };
+    }
+    // --- 统计图表数据 ---
+    case 'stats:charts': {
+      const compDist = db.prepare("SELECT competition AS name, COUNT(*) AS c FROM keywords WHERE status = 1 GROUP BY competition").all();
+      const searchRanges = [
+        { name: '0-1000', min: 0, max: 1000 },
+        { name: '1000-5000', min: 1000, max: 5000 },
+        { name: '5000-1万', min: 5000, max: 10000 },
+        { name: '1万-5万', min: 10000, max: 50000 },
+        { name: '5万+', min: 50000, max: 999999999 }
+      ];
+      const searchDist = searchRanges.map(r => ({
+        name: r.name,
+        c: db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1 AND search_index >= ? AND search_index < ?').get(r.min, r.max).c
+      }));
+      const bidDist = [
+        { name: '0-0.5元', min: 0, max: 0.5 },
+        { name: '0.5-1元', min: 0.5, max: 1 },
+        { name: '1-2元', min: 1, max: 2 },
+        { name: '2-5元', min: 2, max: 5 },
+        { name: '5元+', min: 5, max: 999999 }
+      ].map(r => ({
+        name: r.name,
+        c: db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1 AND bid >= ? AND bid < ?').get(r.min, r.max).c
+      }));
+      return { compDist, searchDist, bidDist };
+    }
+
+    default:
+      throw new Error('未知操作: ' + action);
+  }
+}
+
+// ===== 关闭/检查点（备份恢复用）=====
+function checkpoint() {
+  if (db) { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* 忽略 */ } }
+}
+function close() {
+  if (db) { checkpoint(); try { db.close(); } catch { /* 忽略 */ } db = null; }
+}
+
+module.exports = { init, handleAPI, checkpoint, close };
