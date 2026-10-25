@@ -587,6 +587,20 @@ uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag
 uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
 fileInput.addEventListener('change', () => { handleFiles(fileInput.files); fileInput.value = ''; });
 
+// 智能读取文本文件：自动识别 UTF-8-BOM / UTF-8 / GBK(GB18030)，解决淘宝导出 CSV 乱码
+async function readFileSmart(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) {
+    return new TextDecoder('utf-8').decode(buf.subarray(3)); // UTF-8 BOM，去掉头部
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf); // 严格 UTF-8 校验
+  } catch {
+    try { return new TextDecoder('gb18030').decode(buf); } // GBK/GB2312/GB18030
+    catch { return new TextDecoder('utf-8').decode(buf); } // 兜底
+  }
+}
+
 async function handleFiles(files) {
   if (!files.length) return;
   const fileData = [];
@@ -603,7 +617,7 @@ async function handleFiles(files) {
         }
         fileData.push({ filename: f.name, excel: btoa(binary) });
       } else {
-        fileData.push({ filename: f.name, content: await f.text() });
+        fileData.push({ filename: f.name, content: await readFileSmart(f) });
       }
     } catch { toast(`读取 ${f.name} 失败`); }
   }
@@ -648,7 +662,11 @@ async function doImport(fileData, columnMapping, sourcePlatform) {
     const r = await API('import', params);
     if (!r.ok) { tagEls.forEach(t => t.textContent = '✗ 导入失败'); toast('导入失败: ' + (r.error || '未知错误')); return; }
     tagEls.forEach((t, i) => t.textContent = `✓ ${fileData[i].filename}`);
-    toast(`导入完成，共 ${r.imported} 条`);
+    let msg = `导入完成：成功 ${r.imported} 条`;
+    if (r.skippedDup) msg += `，重复跳过 ${r.skippedDup} 条`;
+    if (r.skippedEmpty) msg += `，空词跳过 ${r.skippedEmpty} 条`;
+    if (r.skippedDup || r.skippedEmpty) msg += `（共 ${r.totalRows} 行）`;
+    toast(msg);
     // 记录本次新出现的列，自动勾选显示（仅本次会话；重启后需手动勾选）
     const beforeFields = new Set(importedColumnsCache.map(c => c.field));
     await refreshImportedColumns();

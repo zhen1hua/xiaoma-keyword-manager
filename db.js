@@ -125,7 +125,24 @@ function init(dataDir) {
   initDefaultModels();
   migrateCustomFieldTitles(); // 补全旧自定义字段缺失的中文标题
   migrateFilterLibraries(); // 品牌词合并到通用过滤词库 + 行业词库归类 + 类目表迁移
+  autoBackup(dataDir); // 启动自动备份（每日首启1份，保留最近7份）
   return dbPath;
+}
+
+// ===== 启动自动备份（每日首次启动备份1份，保留最近7份）=====
+function autoBackup(dataDir) {
+  try {
+    const dir = path.join(dataDir, 'backups');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; // 本地日期
+    const dest = path.join(dir, `backup-${today}.db`);
+    if (fs.existsSync(dest)) return; // 今天已备份
+    db.exec(`VACUUM INTO '${dest.replace(/\\/g, '/').replace(/'/g, "''")}'`);
+    // 清理超过7份的旧备份
+    const files = fs.readdirSync(dir).filter(f => /^backup-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort();
+    while (files.length > 7) fs.unlinkSync(path.join(dir, files.shift()));
+  } catch (e) { console.error('自动备份失败:', e.message); }
 }
 
 // ===== 默认词库（首次启动初始化）=====
@@ -499,6 +516,11 @@ function recomputeExcluded() {
 }
 
 // ===== CSV 解析 =====
+// 关键词清洗：全角空格→半角、合并连续空白、去首尾空格
+function cleanKeyword(s) {
+  return String(s == null ? '' : s).replace(/\u3000/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function parseCSVLine(line) {
   const result = []; let cur = ''; let inQ = false;
   for (let i = 0; i < line.length; i++) {
@@ -843,7 +865,7 @@ function handleAPI(action, p = {}) {
           return { ok: false, unmapped: [...unmapped], modelId: p.model_id || null, needMapping: true };
         }
       }
-      let totalParsed = 0; const batchNames = [];
+      let totalParsed = 0, skippedEmpty = 0, skippedDup = 0, totalRows = 0; const batchNames = [];
       const insBatch = db.prepare('INSERT INTO import_batches(file_name, file_format, total_rows) VALUES(?, ?, ?)');
       // 动态构建 INSERT（含自定义字段列）
       const baseCols = 'keyword, keyword_lower, competition, search_index, bid, tags, source_type, source_file, source_platform, batch_id';
@@ -858,6 +880,7 @@ function handleAPI(action, p = {}) {
         const bid = Number(info.lastInsertRowid);
         batchNames.push(pf.filename);
         db.prepare('BEGIN').run();
+        totalRows += pf.parsed.rows.length;
         for (const r of pf.parsed.rows) {
           let rec = { keyword: '', competition: '', search: 0, bid: 0, tags: '[]', src: '' };
           const customVals = [];
@@ -883,10 +906,11 @@ function handleAPI(action, p = {}) {
               rec.keyword = r['关键词'] || ''; rec.search = parseInt(r['月搜索指数']) || 0;
             }
           }
+          rec.keyword = cleanKeyword(rec.keyword);
           if (rec.keyword) {
-            insStg.run(rec.keyword, rec.keyword.toLowerCase(), rec.competition, rec.search, rec.bid, rec.tags, rec.src, pf.filename, p.source_platform || '', bid, ...customVals);
-            totalParsed++;
-          }
+            const insInfo = insStg.run(rec.keyword, rec.keyword.toLowerCase(), rec.competition, rec.search, rec.bid, rec.tags, rec.src, pf.filename, p.source_platform || '', bid, ...customVals);
+            if (insInfo.changes > 0) totalParsed++; else skippedDup++;
+          } else { skippedEmpty++; }
         }
         db.prepare('COMMIT').run();
       }
@@ -902,7 +926,7 @@ function handleAPI(action, p = {}) {
       // 自动清理导入批次：仅保留近30条
       db.prepare(`DELETE FROM import_batches WHERE id NOT IN (SELECT id FROM import_batches ORDER BY id DESC LIMIT 30)`).run();
       const result = recomputeExcluded();
-      return { ok: true, imported: totalParsed, files: batchNames, ...result };
+      return { ok: true, imported: totalParsed, skippedEmpty, skippedDup, totalRows, files: batchNames, ...result };
     }
     // --- 暂存表查询 ---
     case 'staging:list': {

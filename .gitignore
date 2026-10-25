@@ -4,4 +4,5 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 backups/
+data/backups/
 *.log
