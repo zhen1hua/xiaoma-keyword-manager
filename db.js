@@ -1127,7 +1127,12 @@ function handleAPI(action, p = {}) {
     // --- 导出（返回CSV字符串，主进程负责保存）---
     case 'export': {
       const { where, params } = buildKeywordsWhere(p);
-      const rows = db.prepare('SELECT * FROM keywords ' + where + ' ORDER BY search_index DESC').all(...params);
+      let idsWhere = ''; const allParams = [...params];
+      if (Array.isArray(p.ids) && p.ids.length) { // 仅导出选中行
+        const numIds = p.ids.map(Number).filter(n => Number.isFinite(n));
+        if (numIds.length) { idsWhere = ' AND id IN (' + numIds.map(() => '?').join(',') + ')'; allParams.push(...numIds); }
+      }
+      const rows = db.prepare('SELECT * FROM keywords ' + where + idsWhere + ' ORDER BY search_index DESC').all(...allParams);
       const colCfg = getExportColumns(p, [
         { field: 'keyword', title: '关键词' }, { field: 'competition', title: '竞争指数' },
         { field: 'search_index', title: '月均搜索指数' }, { field: 'bid', title: '市场出价' },

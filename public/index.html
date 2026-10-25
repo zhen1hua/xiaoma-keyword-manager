@@ -301,6 +301,9 @@ tbody tr:hover { background:#fffaf5; }
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="markSelectedExcluded(1)">排除选中</button>
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="markSelectedExcluded(0)">恢复选中</button>
         </div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" style="flex:1" onclick="copySelectedKwords('work-check')">📋 复制选中词</button>
+        </div>
         </div>
       </div>
       <div class="card fill result-panel">
@@ -335,6 +338,10 @@ tbody tr:hover { background:#fffaf5; }
         <div id="kwFilterPanel"></div>
         <div style="margin-top:16px; display:flex; gap:8px;">
           <button class="btn btn-outline" style="flex:1" onclick="openModelPick('keywords')">导出CSV</button>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" style="flex:1" onclick="copySelectedKwords('kw-check')">📋 复制选中词</button>
+          <button class="btn btn-outline btn-sm" style="flex:1" onclick="openModelPick('keywords', getSelectedKwIds())">导出选中</button>
         </div>
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-danger btn-sm" style="flex:1" onclick="deleteKeywords()">删除选中</button>
@@ -711,6 +718,15 @@ function sharedFilterHtml(pf) {
   const reload = pf === 'wf' ? 'loadStaging(1)' : 'loadKeywords(1)';
   const deb = pf === 'wf' ? 'debounceStaging()' : 'debounceKeywords()';
   return `
+    <div class="f-group">
+      <label>筛选方案</label>
+      <div class="f-row" style="align-items:center">
+        <select id="${pf}PlanSel" style="flex:1;min-width:0;padding:4px 6px;border:1px solid #ddd;border-radius:4px;font-size:12px"></select>
+        <button class="btn btn-outline btn-sm" onclick="applyFilterPlan('${pf}')" title="应用所选方案">应用</button>
+        <button class="btn btn-outline btn-sm" onclick="saveFilterPlan('${pf}')" title="将当前筛选条件存为方案">存为</button>
+        <button class="btn btn-outline btn-sm" style="color:#ff4d4f" onclick="delFilterPlan('${pf}')" title="删除所选方案">删</button>
+      </div>
+    </div>
     <div class="f-group"><label>关键词包含</label><input id="${pf}Keyword" placeholder="模糊搜索" oninput="${deb}"></div>
     <div class="f-group">
       <label>指标模板</label>
@@ -785,6 +801,82 @@ function resetSharedFilters(pf) {
   saveMetricFilterValues(pf, {});
   renderMetricFilters(pf);
   renderMetricDisplay(pf);
+}
+/* ===== 筛选方案保存/应用（一键还原整套筛选条件）===== */
+let filterPlansCache = [];
+async function refreshFilterPlans(pf) {
+  const sel = $(pf + 'PlanSel');
+  if (!sel) return;
+  try {
+    const r = await API('settings:get', { key: 'saved_filter_plans', def: '[]' });
+    filterPlansCache = JSON.parse(r.value || '[]');
+  } catch { filterPlansCache = []; }
+  sel.innerHTML = '<option value="">- 选择方案 -</option>' +
+    filterPlansCache.map((p, i) => `<option value="${i}">${esc(p.name)}${p.pf === pf ? '' : ' (' + p.pf + ')'}</option>`).join('');
+}
+function collectFilterState(pf) {
+  return {
+    name: '',
+    pf,
+    base: {
+      keyword: $(pf + 'Keyword') ? $(pf + 'Keyword').value : '',
+      bidMax: $(pf + 'BidMax') ? $(pf + 'BidMax').value : '',
+      platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
+    },
+    activeMetrics: getActiveMetrics(pf),
+    metricVals: getMetricFilterValues(pf),
+    excluded: pf === 'wf' && $('wfExcluded') ? $('wfExcluded').value : '',
+  };
+}
+function applyFilterState(pf, plan) {
+  const kw = $(pf + 'Keyword'); if (kw) kw.value = plan.base.keyword || '';
+  const bid = $(pf + 'BidMax'); if (bid) bid.value = plan.base.bidMax || '';
+  const plat = $(pf + 'Platform'); if (plat) plat.value = plan.base.platform || '';
+  if (pf === 'wf' && plan.excluded) { const ex = $('wfExcluded'); if (ex) ex.value = plan.excluded; }
+  setActiveMetrics(pf, plan.activeMetrics || []);
+  saveMetricFilterValues(pf, plan.metricVals || {});
+  renderMetricFilters(pf);
+  renderMetricDisplay(pf);
+}
+function saveFilterPlan(pf) {
+  showInputDialog('保存筛选方案', '输入方案名称', '', async (name) => {
+    name = (name || '').trim();
+    if (!name) { toast('方案名不能为空'); return; }
+    const plan = collectFilterState(pf);
+    plan.name = name;
+    const plans = filterPlansCache.filter(p => !(p.name === name && p.pf === pf));
+    plans.push(plan);
+    try {
+      await API('settings:set', { key: 'saved_filter_plans', value: JSON.stringify(plans) });
+      filterPlansCache = plans;
+      await refreshFilterPlans(pf);
+      const sel = $(pf + 'PlanSel'); if (sel) sel.value = String(plans.indexOf(plan));
+      toast(`方案「${name}」已保存`);
+    } catch (e) { toast('保存方案失败: ' + e.message); }
+  });
+}
+function applyFilterPlan(pf) {
+  const sel = $(pf + 'PlanSel');
+  const idx = parseInt(sel.value);
+  if (isNaN(idx) || !filterPlansCache[idx]) { toast('请先选择一个方案'); return; }
+  const plan = filterPlansCache[idx];
+  applyFilterState(plan.pf || pf, plan);
+  if ((plan.pf || pf) === 'wf') loadStaging(1); else loadKeywords(1);
+  toast(`已应用方案「${plan.name}」`);
+}
+async function delFilterPlan(pf) {
+  const sel = $(pf + 'PlanSel');
+  const idx = parseInt(sel.value);
+  if (isNaN(idx) || !filterPlansCache[idx]) { toast('请先选择一个方案'); return; }
+  const name = filterPlansCache[idx].name;
+  if (!confirm(`确定删除方案「${name}」？`)) return;
+  const plans = filterPlansCache.filter((_, i) => i !== idx);
+  try {
+    await API('settings:set', { key: 'saved_filter_plans', value: JSON.stringify(plans) });
+    filterPlansCache = plans;
+    await refreshFilterPlans(pf);
+    toast('方案已删除');
+  } catch (e) { toast('删除方案失败: ' + e.message); }
 }
 // 填充来源平台下拉选项
 let importSourcesCache = [];
@@ -1269,7 +1361,7 @@ const KW_CELL = {
   note: r => `<td class="note-cell" data-id="${r.id}" title="双击编辑备注" ondblclick="editNote(this)">${r.note ? esc(r.note) : '<span style="color:#ccc">双击添加</span>'}</td>`,
 };
 function renderDynRow(row, cols, cellMap, checkClass) {
-  return `<tr><td><input type="checkbox" class="${checkClass}" value="${row.id}"></td>${
+  return `<tr><td><input type="checkbox" class="${checkClass}" value="${row.id}" data-kw="${esc(row.keyword)}"></td>${
     cols.map(c => (cellMap[c.key] || (r => `<td>${esc(r[c.key] != null && r[c.key] !== '' ? r[c.key] : '-')}</td>`))(row)).join('')
   }</tr>`;
 }
@@ -1377,6 +1469,20 @@ function invertSelection(selector, checkAllId) {
 }
 function getSelectedWorkIds() {
   return [...document.querySelectorAll('.work-check:checked')].map(c => +c.value);
+}
+function getSelectedKwIds() {
+  return [...document.querySelectorAll('.kw-check:checked')].map(c => +c.value);
+}
+// 复制选中行的关键词到剪贴板（贴进直通车加词等场景）
+async function copySelectedKwords(checkClass) {
+  const checks = document.querySelectorAll('.' + checkClass + ':checked');
+  if (!checks.length) { toast('请先勾选要复制的行'); return; }
+  const words = [...checks].map(c => c.dataset.kw).filter(Boolean);
+  if (!words.length) { toast('没有可复制的关键词'); return; }
+  try {
+    await navigator.clipboard.writeText(words.join('\n'));
+    toast(`已复制 ${words.length} 个关键词到剪贴板`);
+  } catch { toast('复制失败，请检查剪贴板权限'); }
 }
 async function promoteSelected() {
   const ids = getSelectedWorkIds();
@@ -1586,12 +1692,16 @@ async function deleteKeywords() {
   toast(`已删除 ${ids.length} 条`);
   loadStats(); loadKeywords(kwPage);
 }
-async function exportCSV(modelId) {
+async function exportCSV(modelId, ids) {
   const params = {};
   if (modelId) params.model_id = modelId;
-  Object.entries(sharedFilterParams('kf')).forEach(([k, v]) => { if (v !== '' && v != null) params[k] = v; });
-  if (curKwLibrary && curKwLibrary !== '全部') params.library = curKwLibrary;
-  if (curKwCat) params.category = curKwCat;
+  if (ids && ids.length) {
+    params.ids = ids; // 仅导出选中行，忽略筛选条件
+  } else {
+    Object.entries(sharedFilterParams('kf')).forEach(([k, v]) => { if (v !== '' && v != null) params[k] = v; });
+    if (curKwLibrary && curKwLibrary !== '全部') params.library = curKwLibrary;
+    if (curKwCat) params.category = curKwCat;
+  }
   try {
     const r = await API('export', params);
     if (!r.count) { toast('没有可导出的关键词'); return; }
@@ -2150,9 +2260,11 @@ async function delModel(id) {
 /* ===== 导出模板选择弹窗 ===== */
 let pendingExportType = null;
 let pickedModelId = null;
+let pendingExportIds = null; // 导出选中行时暂存 id 列表
 
-async function openModelPick(type) {
+async function openModelPick(type, ids) {
   pendingExportType = type;
+  pendingExportIds = (ids && ids.length) ? ids : null;
   try {
     const r = await API('model:list');
     modelsCache = r.rows;
@@ -2172,7 +2284,9 @@ function closeModelPick() { $('modelPickMask').classList.remove('show'); }
 async function confirmModelPick() {
   if (!pickedModelId) { toast('请选择一个模板'); return; }
   closeModelPick();
-  if (pendingExportType === 'keywords') await exportCSV(pickedModelId);
+  const ids = pendingExportIds;
+  pendingExportIds = null;
+  if (pendingExportType === 'keywords') await exportCSV(pickedModelId, ids);
   else if (pendingExportType === 'staging') await downloadKept(pickedModelId);
 }
 
@@ -2331,6 +2445,8 @@ refreshImportedColumns().then(() => {
   renderMetricFilters('kf');
   refreshMetricTplSel('wf');
   refreshMetricTplSel('kf');
+  refreshFilterPlans('wf');
+  refreshFilterPlans('kf');
   loadStaging(1);
 });
 refreshKwLibraries();
