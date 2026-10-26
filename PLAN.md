@@ -63,6 +63,9 @@
 - [x] ~~39. 过滤词库多选下拉升级为两级分组（词库→类目复选框）：词库行带全选/半选状态，支持单独勾选类目或整库批量切换，工作台与已入库两面板同步~~
 - [x] ~~40. 性能优化：filter:import 事务批量提交（5000条<1s）；recomputeExcluded 匹配引擎重写（Map+子串枚举替代大alternation正则）+ 按reason分组批量SQL（IN分批500）；退出前 WAL checkpoint 防强杀数据丢失~~
 - [x] ~~41. 修复 filter:import 导入新库未注册到 filter_libraries 造成"隐形库"（界面不显示但过滤词仍生效）；删库/删类目时同步清理 disabled_filter_cats 残留记录~~
+- [x] ~~42. 性能架构重构（AC自动机+Worker线程）：匹配复杂度 O(文本长度)与过滤词数量无关，26.7万过滤词 toggle 900ms→8ms，百万级毫秒响应；引擎常驻Worker后台构建不阻塞UI；toggle不重建引擎（Worker内按disabled过滤命中），仅过滤词增删标记dirty重建~~
+- [x] ~~43. filter:list 分页+catsOnly模式：26.7万词全量返回6.3秒→分页46ms；右键菜单等只需类目列表走catsOnly（29ms）~~
+- [x] ~~44. 索引+查询优化：filter_words加(library,category)复合索引；类目计数一次GROUP BY替代逐类目COUNT；getFilterCats只查filter_categories注册表（避免DISTINCT全扫26万+行）~~
 
 ---
 
@@ -80,3 +83,4 @@
 - 2026-10-26：P5 全部完成 15 项（划词停留/右键菜单/全局唯一/字段重命名/侧栏折叠/全局搜索操作/txt支持/包含不包含/LIKE修复/按钮布局/入库精简/列宽持久化等），CDP 30/30 通过 0异常（commit bada045）
 - 2026-10-26：P6 全部完成 6 项（过滤词对已入库生效+转移恢复豁免/被过滤词表/表头模板词库类目字段/过滤词文件导入/导出按钮智能更名/过滤词库多选下拉），CDP 28/28 + E2E 11/11 通过 0异常
 - 2026-10-26：P6-fix 性能与两级类目批次完成：过滤词库多选升级两级分组（词库→类目，全选/半选/批量切换）；filter:import 事务化（5000条882ms）；recomputeExcluded 引擎重写（Map子串枚举+批量SQL，~750ms）；退出前WAL checkpoint；修复隐形库bug+删库类目残留清理。CDP 全流程 0 异常
+- 2026-10-26：P6-arch 性能架构重构完成（AC自动机+Worker线程）：匹配O(文本长度)与过滤词数无关，26.7万词toggle 900ms→8ms（112倍）、filter:list 6.3s→46ms（137倍）、catsOnly 29ms；引擎常驻Worker后台构建；filter:list分页+catsOnly；索引+GROUP BY优化。CDP 10/10 通过 0 异常

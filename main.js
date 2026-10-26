@@ -44,6 +44,8 @@ function createWindow() {
 app.whenReady().then(() => {
   const dbPath = dbModule.init(getDataDir());
   console.log('数据库位置:', dbPath);
+  // P6-arch: 启动匹配引擎 Worker（Aho-Corasick，后台构建不阻塞启动）
+  dbModule.initMatchWorker(dbPath);
 
   // IPC: 统一 API 入口（前端调用 window.electronAPI.invoke(action, params)）
   ipcMain.handle('api:invoke', (event, action, params) => {
@@ -106,6 +108,8 @@ app.whenReady().then(() => {
       }
       fs.copyFileSync(result.filePaths[0], curDb);
       dbModule.init(dataDir);
+      dbModule.closeMatchWorker();
+      dbModule.initMatchWorker(curDb);
       return { ok: true, filePath: result.filePaths[0] };
     } catch (e) {
       // 回滚：还原旧库并重连
@@ -128,7 +132,8 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// P6-fix: 退出前 checkpoint WAL 并关闭数据库，防止强杀/快速关闭导致 WAL 数据丢失
+// P6-fix: 退出前关闭匹配引擎 Worker + checkpoint WAL 并关闭数据库，防止强杀/快速关闭导致 WAL 数据丢失
 app.on('before-quit', () => {
+  try { dbModule.closeMatchWorker(); } catch { /* 忽略 */ }
   try { dbModule.close(); } catch { /* 忽略 */ }
 });

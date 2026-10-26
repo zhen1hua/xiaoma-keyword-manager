@@ -2554,15 +2554,18 @@ async function delFilterLibrary(lib) {
 
 // --- 统一过滤词页面 ---
 function loadFilterWords() { loadFilters(); }
+let filterPage = 1;
 async function loadFilters() {
   await refreshDisabledCats();
-  const r = await API('filter:list', { library: curFilterLibrary });
-  filterCatsCache = r.cats || [];
+  // P6-arch: 先查类目列表（catsOnly 不返回 rows，避免全量26万+行）
+  const rc = await API('filter:list', { library: curFilterLibrary, catsOnly: true });
+  filterCatsCache = rc.cats || [];
   if (!curFilterCat || !filterCatsCache.find(c => c.category === curFilterCat)) {
     curFilterCat = filterCatsCache.length ? filterCatsCache[0].category : null;
+    filterPage = 1;
   }
   $('filterCurLib').textContent = curFilterLibrary;
-  $('filterCount').textContent = `共 ${r.total} 条`;
+  $('filterCount').textContent = `共 ${rc.total} 条`;
   $('filterCatTabs').innerHTML = filterCatsCache.length ? filterCatsCache.map(c => {
     const display = CATS[c.category] || c.category;
     const off = disabledCats.includes(c.category);
@@ -2574,15 +2577,26 @@ async function loadFilters() {
       ${!isStd ? `<span class="cat-del" onclick="event.stopPropagation();delFilterCat('${esc(c.category)}')">✕</span>` : ''}
     </span>`;
   }).join('') : '<span style="color:#bbb;font-size:12px">该库暂无类目，请先在下方新建</span>';
-  const list = curFilterCat ? r.rows.filter(w => w.category === curFilterCat) : [];
-  $('filterList').innerHTML = list.map(w => `<div class="word-item">
+  // P6-arch: 按当前类目分页查词（后端过滤+分页，不再前端全量过滤）
+  if (!curFilterCat) { $('filterList').innerHTML = '<div class="empty-state" style="padding:30px">请先选择或创建类目</div>'; updateWordSelCount('filter'); return; }
+  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat, page: filterPage, pageSize: 200 });
+  const curCat = filterCatsCache.find(c => c.category === curFilterCat);
+  const totalPages = Math.max(1, Math.ceil(r.total / r.pageSize));
+  const pager = r.total > r.pageSize ? `<div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;font-size:12px;color:#888">
+    <button class="btn btn-outline btn-sm" ${filterPage <= 1 ? 'disabled' : ''} onclick="filterGoPage(${filterPage - 1})">上一页</button>
+    <span>${filterPage} / ${totalPages} 页（共 ${r.total} 条）</span>
+    <button class="btn btn-outline btn-sm" ${filterPage >= totalPages ? 'disabled' : ''} onclick="filterGoPage(${filterPage + 1})">下一页</button>
+    <input type="number" min="1" max="${totalPages}" value="${filterPage}" style="width:52px" onkeydown="if(event.key==='Enter')filterGoPage(+this.value)">
+  </div>` : (r.total ? `<div style="text-align:center;padding:4px;font-size:11px;color:#bbb">共 ${r.total} 条</div>` : '');
+  $('filterList').innerHTML = r.rows.map(w => `<div class="word-item">
     <input type="checkbox" class="wcheck-filter" value="${w.id}" onchange="updateWordSelCount('filter')">
     <span class="wtext">${esc(w.word)}</span>
     <span class="del" onclick="delFilterWord(${w.id})">✕</span>
-  </div>`).join('') || `<div class="empty-state" style="padding:30px">${curFilterCat ? '该类目暂无过滤词' : '请先选择或创建类目'}</div>`;
+  </div>`).join('') + pager || `<div class="empty-state" style="padding:30px">该类目暂无过滤词</div>`;
   updateWordSelCount('filter');
 }
-function switchFilterCat(cat) { curFilterCat = cat; loadFilters(); }
+function filterGoPage(pg) { filterPage = Math.max(1, pg); loadFilters(); }
+function switchFilterCat(cat) { curFilterCat = cat; filterPage = 1; loadFilters(); }
 async function toggleCat(cat, enabled) {
   try {
     const r = await API('settings:toggleCategory', { category: cat, enabled });
@@ -2656,7 +2670,7 @@ async function delSelectedWords(listKey) {
 }
 async function exportWords() {
   if (!curFilterCat) { toast('请先选择类目'); return; }
-  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat });
+  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat, pageSize: 50000 });
   if (!r.rows.length) { toast('当前类目没有可导出的词'); return; }
   const display = CATS[curFilterCat] || curFilterCat;
   const csv = '﻿类目,过滤词\n' + r.rows.map(w => csvEsc(display) + ',' + csvEsc(w.word)).join('\n');
@@ -2687,7 +2701,7 @@ document.addEventListener('contextmenu', e => {
 
 async function showCtxMenu(x, y) {
   try {
-    const r = await API('filter:list', { library: '行业词库' });
+    const r = await API('filter:list', { library: '行业词库', catsOnly: true });
     industryCatsCache = (r.cats || []).map(c => ({ name: c.category, count: c.count }));
   } catch {}
   buildCtxMenu();
@@ -2854,7 +2868,7 @@ async function ctxCfgAddItem() {
 async function ctxCfgAddLibChange() {
   const lib = $('ctxCfgAddLib').value;
   try {
-    const r = await API('filter:list', { library: lib });
+    const r = await API('filter:list', { library: lib, catsOnly: true });
     const cats = (r.cats || []).map(c => c.category);
     $('ctxCfgAddCat').innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(CATS[c] || c)}</option>`).join('') || '<option value="custom">自定义</option>';
   } catch { $('ctxCfgAddCat').innerHTML = '<option value="custom">自定义</option>'; }
