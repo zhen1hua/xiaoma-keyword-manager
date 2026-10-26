@@ -1016,7 +1016,7 @@ async function handleAPI(action, p = {}) {
           }
         }
         if (unmapped.size) {
-          return { ok: false, unmapped: [...unmapped], modelId: p.model_id || null, needMapping: true };
+          return { ok: false, error: `以下列未映射：${[...unmapped].join('、')}，请在导入向导中为它们选择字段或设为忽略`, unmapped: [...unmapped], modelId: p.model_id || null, needMapping: true };
         }
       }
       let totalParsed = 0, skippedEmpty = 0, skippedDup = 0, totalRows = 0; const batchNames = [];

@@ -939,7 +939,7 @@ async function handleFiles(files) {
   }
 }
 
-async function doImport(fileData, columnMapping, sourcePlatform) {
+async function doImport(fileData, columnMapping, sourcePlatform, ignoreUnmapped) {
   const tags = $('fileTags');
   const tagEls = fileData.map(f => {
     const tag = document.createElement('span');
@@ -951,8 +951,14 @@ async function doImport(fileData, columnMapping, sourcePlatform) {
     const params = { files: fileData };
     if (columnMapping) params.column_mapping = columnMapping;
     if (sourcePlatform) params.source_platform = sourcePlatform;
+    if (ignoreUnmapped) params.ignoreUnmapped = true;
     const r = await API('import', params);
-    if (!r.ok) { tagEls.forEach(t => t.textContent = '✗ 导入失败'); toast('导入失败: ' + (r.error || '未知错误')); return; }
+    if (!r.ok) {
+      tagEls.forEach(t => t.textContent = '✗ 导入失败');
+      if (r.needMapping) toast(`以下列未映射：${(r.unmapped || []).join('、')}，请重新导入并在向导中处理`);
+      else toast('导入失败: ' + (r.error || '未知错误'));
+      return;
+    }
     tagEls.forEach((t, i) => t.textContent = `✓ ${fileData[i].filename}`);
     let msg = `导入完成：成功 ${r.imported} 条`;
     if (r.skippedDup) msg += `，重复跳过 ${r.skippedDup} 条`;
@@ -3623,7 +3629,7 @@ async function confirmImportWizard() {
   if (input.style.display !== 'none') source = input.value.trim();
   else source = $('wizSourceSel').value;
   $('importWizardMask').classList.remove('show');
-  await doImport(wizFileData, mapping, source);
+  await doImport(wizFileData, mapping, source, true);
 }
 function cancelImportWizard() { $('importWizardMask').classList.remove('show'); toast('已取消导入'); }
 
