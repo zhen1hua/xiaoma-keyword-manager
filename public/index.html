@@ -299,6 +299,7 @@ tbody tr:hover { background:#fffaf5; }
       <div class="side-sub" data-tab="effect" onclick="switchTab('effect')">效果数据回填</div>
       <div class="side-sub" data-tab="charts" onclick="switchTab('charts')">统计图表</div>
       <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
+      <div class="side-sub" data-tab="headers-mgr" onclick="switchTab('headers-mgr')">表头管理</div>
       <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
       <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
       <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
@@ -573,6 +574,27 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 
+  <!-- ===== 表头管理 ===== -->
+  <div id="tab-headers-mgr" class="tab-pane">
+    <div class="card fill">
+      <div class="card-title">表头管理 <span style="font-size:12px;color:#aaa;font-weight:400">管理所有数据列（筛选表头），支持增删改</span>
+        <button class="btn btn-primary btn-sm" onclick="mgrAddColumn()">＋ 新增数据列</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px;color:#666;margin-bottom:12px;padding:8px 12px;background:var(--primary-bg,#f0f5ff);border-radius:6px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap">
+          <input type="checkbox" id="mgrAutoAdd" onchange="mgrSetAutoAdd(this.checked)" style="accent-color:var(--primary)">
+          <b>允许导入时自动添加新表头为数据列</b>
+        </label>
+        <span style="color:#aaa">关闭后，导入向导中未识别的列默认为忽略（仍可手动选"新增字段"强制创建）</span>
+      </div>
+      <div style="font-size:12px;color:#888;line-height:1.7;margin-bottom:10px">
+        数据列来自导入文件或手动添加，可在筛选工作台/已入库关键词的筛选指标和列设置中使用。<br>
+        <b style="color:#ff4d4f">删除数据列会一并清除该列在所有表中的数据（不可恢复）</b>，系统标准字段不允许删除。
+      </div>
+      <div id="mgrColList" style="overflow:auto;flex:1;min-height:0"></div>
+    </div>
+  </div>
+
   <!-- ===== 表头模板（模板管理） ===== -->
   <div id="tab-headers" class="tab-pane">
     <div class="card fill">
@@ -839,7 +861,7 @@ function switchTab(name) {
   $('tab-' + name).classList.add('active');
   // 目标标签在折叠分组内时自动展开
   const grp = $('dataMgrGroup');
-  if (grp && grp.style.display === 'none' && ['batches','effect','charts','backup','headers'].includes(name)) {
+  if (grp && grp.style.display === 'none' && ['batches','effect','charts','backup','headers','headers-mgr'].includes(name)) {
     grp.style.display = '';
     const title = document.querySelector('.side-group-title[onclick*="dataMgrGroup"]');
     if (title) { const a = title.querySelector('.sg-arrow'); if (a) a.textContent = '▾'; }
@@ -852,6 +874,7 @@ function switchTab(name) {
   if (name === 'charts') loadCharts();
   if (name === 'effect') loadEffect(1);
   if (name === 'headers') loadHeaders();
+  if (name === 'headers-mgr') loadHeaderMgr();
 }
 // 侧栏分组折叠/展开（数据管理默认折叠，状态持久化）
 function toggleSideGroup(groupId, titleEl) {
@@ -3291,6 +3314,123 @@ async function restoreDB() {
   } catch (e) { toast('恢复失败: ' + e.message); }
 }
 
+/* ===== 表头管理（数据列集中管理） ===== */
+let mgrColumnsCache = [];   // imported_columns
+let mgrCustomCache = [];    // 自定义字段 [{ field, title }]
+const MGR_STD_COLS = [
+  { field: 'keyword', title: '关键词', type: 'text' },
+  { field: 'competition', title: '竞争指数', type: 'enum' },
+  { field: 'search_index', title: '月均搜索指数', type: 'range' },
+  { field: 'bid', title: '市场出价', type: 'range' },
+  { field: 'tags', title: '推荐标签', type: 'text' },
+  { field: 'source_type', title: '来源类型', type: 'text' },
+  { field: 'source_file', title: '来源文件', type: 'text' },
+  { field: 'source_platform', title: '来源平台', type: 'text' },
+  { field: 'note', title: '备注', type: 'text' },
+  { field: 'created_at', title: '入库时间', type: 'text' },
+];
+const MGR_TYPE_NAMES = { range: '数值', enum: '选项', text: '文本' };
+
+async function loadHeaderMgr() {
+  try {
+    const [colsR, customR, setR] = await Promise.all([
+      API('columns:list'),
+      API('fields:listCustom'),
+      API('columns:getSettings'),
+    ]);
+    mgrColumnsCache = colsR.columns || [];
+    mgrCustomCache = customR.fields || [];
+    const chk = $('mgrAutoAdd');
+    if (chk) chk.checked = !!setR.autoAdd;
+    renderHeaderMgr();
+  } catch (e) { toast('加载表头管理失败: ' + e.message); }
+}
+function renderHeaderMgr() {
+  const box = $('mgrColList');
+  if (!box) return;
+  const customSet = new Set(mgrCustomCache.map(f => f.field));
+  // 自定义数据列 = imported_columns 中属于自定义字段的
+  const dataCols = mgrColumnsCache.filter(c => customSet.has(c.field));
+  // 系统标准字段（MGR_STD_COLS + imported_columns 中非自定义的）
+  const stdFields = new Map(MGR_STD_COLS.map(c => [c.field, c]));
+  for (const c of mgrColumnsCache) { if (!customSet.has(c.field) && !stdFields.has(c.field)) stdFields.set(c.field, c); }
+  const stdCols = [...stdFields.values()];
+  const typeSel = (field, cur) => `<select style="padding:2px 4px;border:1px solid #e0e0e0;border-radius:4px;font-size:11px;color:#666;background:#fafafa" onchange="mgrSetType('${field}',this.value)">
+    ${Object.entries(MGR_TYPE_NAMES).map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${n}</option>`).join('')}
+  </select>`;
+  const stdRow = c => `<tr>
+    <td style="padding:6px 10px">${esc(c.title)}</td>
+    <td style="padding:6px 10px;color:#aaa;font-size:11px">${esc(c.field)}</td>
+    <td style="padding:6px 10px;color:#aaa;font-size:11px">${MGR_TYPE_NAMES[c.type] || c.type || '—'}</td>
+    <td style="padding:6px 10px;color:#ccc;font-size:11px">系统字段</td>
+  </tr>`;
+  const dataRow = c => `<tr>
+    <td style="padding:6px 10px">${esc(c.title)} <span style="cursor:pointer;color:#bbb;font-size:11px" onclick="mgrRenameField('${c.field}')" title="重命名中文名">✏️</span></td>
+    <td style="padding:6px 10px;color:#aaa;font-size:11px">${esc(c.field)}</td>
+    <td style="padding:6px 10px">${typeSel(c.field, c.type || 'range')}</td>
+    <td style="padding:6px 10px"><button class="btn btn-sm" style="color:#ff4d4f;border-color:#ffccc7" onclick="mgrDeleteColumn('${c.field}','${esc(c.title)}')" title="彻底删除该列及数据">🗑 删除</button></td>
+  </tr>`;
+  box.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead><tr style="position:sticky;top:0">
+      <th style="padding:8px 10px;background:var(--panel-bg,#f5f5f5);text-align:left;border-bottom:2px solid var(--border,#e8e8e8);width:35%">列名（中文）</th>
+      <th style="padding:8px 10px;background:var(--panel-bg,#f5f5f5);text-align:left;border-bottom:2px solid var(--border,#e8e8e8);width:25%">英文字段名</th>
+      <th style="padding:8px 10px;background:var(--panel-bg,#f5f5f5);text-align:left;border-bottom:2px solid var(--border,#e8e8e8);width:20%">筛选类型</th>
+      <th style="padding:8px 10px;background:var(--panel-bg,#f5f5f5);text-align:left;border-bottom:2px solid var(--border,#e8e8e8);width:20%">操作</th>
+    </tr></thead>
+    <tbody>
+      ${stdCols.map(stdRow).join('')}
+      ${dataCols.length ? `<tr><td colspan="4" style="padding:6px 10px;font-size:11px;color:#888;background:var(--primary-bg,#f0f5ff);font-weight:600">数据列（来自导入文件或手动添加，可增删改）</td></tr>` + dataCols.map(dataRow).join('') : `<tr><td colspan="4" style="padding:16px;text-align:center;color:#ccc">暂无自定义数据列，导入文件或点击右上角新增</td></tr>`}
+    </tbody>
+  </table>`;
+}
+async function mgrSetAutoAdd(v) {
+  try {
+    await API('columns:setSettings', { autoAdd: v });
+    toast(v ? '已开启：导入时自动添加新表头为数据列' : '已关闭：导入时未识别列默认忽略');
+  } catch (e) { toast('设置失败: ' + e.message); const chk = $('mgrAutoAdd'); if (chk) chk.checked = !v; }
+}
+function mgrAddColumn() {
+  showInputDialog('新增数据列', '输入列名（如：点击率、转化率、我的出价）', '', async (name) => {
+    name = (name || '').trim();
+    if (!name) { toast('列名不能为空'); return; }
+    try {
+      const r = await API('columns:addCustom', { name });
+      await loadHeaderMgr();
+      toast(r.existed ? `列「${name}」已存在` : `数据列「${name}」已添加`);
+    } catch (e) { toast('添加失败: ' + e.message); }
+  });
+}
+function mgrRenameField(field) {
+  const col = mgrColumnsCache.find(c => c.field === field);
+  const curTitle = col ? col.title : field;
+  showInputDialog('重命名字段中文名', '英文字段名：' + field + '（不可改）', curTitle, async (newTitle) => {
+    newTitle = (newTitle || '').trim();
+    if (!newTitle) { toast('名称不能为空'); return; }
+    if (newTitle === curTitle) return;
+    try {
+      await API('field:rename', { field, title: newTitle });
+      await loadHeaderMgr();
+      toast(`已重命名：「${curTitle}」→「${newTitle}」`);
+    } catch (e) { toast('重命名失败: ' + e.message); }
+  });
+}
+async function mgrSetType(field, type) {
+  try {
+    const r = await API('columns:setType', { field, type });
+    mgrColumnsCache = r.columns || mgrColumnsCache;
+    renderHeaderMgr();
+    toast('已设为' + MGR_TYPE_NAMES[type] + '类型');
+  } catch (e) { toast('设置类型失败: ' + e.message); loadHeaderMgr(); }
+}
+function mgrDeleteColumn(field, title) {
+  if (!confirm(`确定彻底删除数据列「${title}」？\n\n该操作将：\n• 从列设置/筛选指标中移除\n• 删除数据库表列及该列所有数据（不可恢复）\n\n如需保留数据仅隐藏列，请在表格列设置中取消勾选。`)) return;
+  API('columns:delete', { field }).then(async (r) => {
+    await loadHeaderMgr();
+    refreshImportedColumns();
+    toast(`数据列「${title}」已彻底删除（${(r.dropped || []).join(', ')}）`);
+  }).catch(e => toast('删除失败: ' + e.message));
+}
+
 /* ===== 表头模板管理 ===== */
 const STD_FIELDS = [
   { field: 'keyword', title: '关键词' },
@@ -3633,8 +3773,9 @@ function toggleWizPreview() {
 
 function buildWizMapRow(header, match, fields, lastField) {
   const isNew = match.type === 'new';
+  const isIgnore = match.type === 'ignore'; // autoAdd关闭时未识别列默认忽略
   // 上次导入配置优先：历史映射字段仍存在则预填，否则回退自动匹配
-  let selectedField = !isNew ? match.field : '__new__';
+  let selectedField = isNew ? '__new__' : (isIgnore ? '__ignore__' : match.field);
   if (lastField) {
     const exists = fields.some(f => f.field === lastField);
     if (exists) selectedField = lastField;

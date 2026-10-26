@@ -938,10 +938,12 @@ async function handleAPI(action, p = {}) {
       for (const sf of STD_FIELDS_ARR) titleToField[sf.title] = sf.field;
       for (const f of customFields) { const t = fieldTitles[f] || getFieldTitle(f); if (t) titleToField[t] = f; }
       const matches = {};
+      const autoAdd = getSetting('auto_add_import_column', '1') === '1'; // 是否允许导入时自动添加新表头为数据列
       for (const h of allHeaders) {
         if (STD_TITLE_MAP[h]) matches[h] = { field: STD_TITLE_MAP[h], type: 'std' };
         else if (titleToField[h]) matches[h] = { field: titleToField[h], type: customFields.includes(titleToField[h]) ? 'custom' : 'std' };
-        else matches[h] = { field: suggestFieldName(h), type: 'new' };
+        else if (autoAdd) matches[h] = { field: suggestFieldName(h), type: 'new' };
+        else matches[h] = { field: '', type: 'ignore' }; // 开关关闭：未识别列默认忽略（用户仍可手动选新增字段）
       }
       // 选了模板时，用模板映射覆盖自动匹配
       if (p.model_id) {
@@ -966,6 +968,7 @@ async function handleAPI(action, p = {}) {
         files: fileInfos, headers: allHeaders, matches,
         fields: [...STD_FIELDS, ...customFields.map(f => ({ field: f, title: fieldTitles[f] || getFieldTitle(f) || f }))],
         sources: getImportSources(),
+        autoAdd,
         lastConfig: (() => {
           try {
             const cfgs = JSON.parse(getSetting('import_file_configs', '{}') || '{}');
@@ -1701,6 +1704,43 @@ async function handleAPI(action, p = {}) {
         setSetting('imported_columns', JSON.stringify(cols));
       }
       return { ok: true, field: r.field, title: titles[r.field] || name, existed: r.existed, columns: cols };
+    }
+    // 彻底删除数据列：移除 imported_columns/custom_fields/custom_field_titles + ALTER TABLE DROP COLUMN（数据一并清除）
+    case 'columns:delete': {
+      const field = String(p.field || '').trim();
+      if (!field) throw new Error('缺少字段名');
+      // 仅允许删除自定义字段（系统标准字段/保留字段一律不可删）
+      const custom = getCustomFields();
+      if (!custom.includes(field)) throw new Error('系统字段「' + field + '」不允许删除');
+      // 1. 从 imported_columns 移除
+      const cols = getImportColumns().filter(c => c.field !== field);
+      setSetting('imported_columns', JSON.stringify(cols));
+      // 2. 从 custom_fields 移除
+      const customLeft = custom.filter(f => f !== field);
+      setSetting('custom_fields', JSON.stringify(customLeft));
+      // 3. 从 custom_field_titles 移除
+      const titles = getCustomFieldTitles();
+      delete titles[field];
+      setSetting('custom_field_titles', JSON.stringify(titles));
+      // 4. 删除数据库表列（三表，容错：列不存在时忽略）
+      let dropped = [];
+      for (const table of ['staging', 'keywords', 'excluded_keywords']) {
+        try {
+          db.exec('ALTER TABLE ' + table + ' DROP COLUMN ' + field);
+          dropped.push(table);
+        } catch (e) {
+          if (!/no such column|cannot drop/i.test(e.message)) throw e;
+        }
+      }
+      return { ok: true, field, dropped, columns: cols };
+    }
+    // 表头管理设置：是否允许导入时自动添加新表头为数据列
+    case 'columns:getSettings': {
+      return { autoAdd: getSetting('auto_add_import_column', '1') === '1' };
+    }
+    case 'columns:setSettings': {
+      if (typeof p.autoAdd === 'boolean') setSetting('auto_add_import_column', p.autoAdd ? '1' : '0');
+      return { ok: true, autoAdd: getSetting('auto_add_import_column', '1') === '1' };
     }
     // 批量设置字段值（自定义业务列批量改值）
     case 'keywords:setField': {
