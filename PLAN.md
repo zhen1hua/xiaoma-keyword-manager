@@ -101,3 +101,4 @@
 - 2026-10-26：P6-52 完成：修复导入TOP20万词表xlsx报"未知错误"——向导中忽略列后后端needMapping返回无error字段；修复为向导确认传ignoreUnmapped+后端加error提示+前端处理needMapping。CDP 21/21 通过 0 异常
 - 2026-10-26：P6-53 完成：导入向导改为每次弹出+按文件名记忆上次配置（column_mapping含忽略列+source_platform存settings，preview返回lastConfig，向导自动预填映射/来源/提示）。CDP 20/20 通过 0 异常
 - 2026-10-26：P6-54 完成：导入向导加前5行数据预览——preview返回sampleRows（每个文件前5行全列数据）；向导新增可折叠预览区（默认收起▸/点击展开▾，sticky表头，长文本>40字符截断+省略号+title悬浮全文，多文件显示文件名分隔条）。CDP 29/29 通过 0 异常
+- 2026-10-26：P6-55 完成：新建字段实时搜索+中文映射名唯一——后端addCustomField/getAllFieldTitleMap/field:rename中文名唯一性检查（重复则复用已有字段返回reused）；前端newFieldTitle输入实时搜索下拉（匹配现有字段title，点击选取加入模板）；addCustomFieldToModel前端预检查（同名直接选取不创建）。CDP 27/27 通过 0 异常

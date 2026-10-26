@@ -284,8 +284,13 @@ function getCustomFields() {
 }
 // 添加自定义字段：接受中文列名，自动生成拼音字段名后 ALTER TABLE 两表加列
 function addCustomField(name) {
-  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、"自定义指标"→zidingyizhibiao）
-  let field = suggestFieldName(String(name || '').trim());
+  const cnName = String(name || '').trim();
+  if (!cnName) throw new Error('字段名不能为空');
+  // 中文名唯一性：已有同名字段则直接复用，不允许创建重复的中文映射字段名
+  const titleMap = getAllFieldTitleMap();
+  if (titleMap[cnName]) return { ok: true, field: titleMap[cnName], existed: true, reused: true, title: cnName };
+  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、\"自定义指标\"→  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、"自定义指标"→zidingyizhibiao））
+  let field = suggestFieldName(cnName);
   if (!field) throw new Error('字段名不能为空');
   if (field.length > 40) field = field.slice(0, 40);
   const RESERVED = ['id','keyword','keyword_lower','competition','search_index','bid','tags','source_type','source_file','note','status','created_at','updated_at','is_excluded','exclude_reason','batch_id','word','word_lower','category','name','columns','value','key','file_name','file_format','total_rows','imported_at'];
@@ -314,6 +319,19 @@ function addCustomField(name) {
 // 自定义字段中文标题映射 field → title
 function getCustomFieldTitles() {
   try { return JSON.parse(getSetting('custom_field_titles', '{}')); } catch { return {}; }
+}
+// 收集所有字段的中文标题映射 title → field（标准+自定义），用于中文名唯一性检查
+function getAllFieldTitleMap() {
+  const map = {
+    '关键词': 'keyword', '词库': 'library', '类目': 'category',
+    '竞争指数': 'competition', '月均搜索指数': 'search_index', '月搜索指数': 'search_index', '搜索指数': 'search_index',
+    '市场出价': 'bid', '出价': 'bid', '推荐标签': 'tags', '推荐理由': 'tags',
+    '来源类型': 'source_type', '来源': 'source_type', '来源文件': 'source_file',
+    '备注': 'note', '入库时间': 'created_at',
+  };
+  const titles = getCustomFieldTitles();
+  for (const [f, t] of Object.entries(titles)) { if (t && !map[t]) map[t] = f; }
+  return map;
 }
 // 迁移：为缺失中文标题的旧自定义字段补全标题（优先预设反向映射，否则用字段名本身）
 function migrateCustomFieldTitles() {
@@ -1644,6 +1662,9 @@ async function handleAPI(action, p = {}) {
       const title = String(p.title || '').trim();
       if (!field) throw new Error('缺少字段名');
       if (!title) throw new Error('字段中文名不能为空');
+      // 中文名唯一性：不允许与其他字段重名
+      const allTitles = getAllFieldTitleMap();
+      if (allTitles[title] && allTitles[title] !== field) throw new Error('字段中文名「' + title + '」已被其他字段使用，不可重复');
       const titles = getCustomFieldTitles();
       titles[field] = title;
       setSetting('custom_field_titles', JSON.stringify(titles));

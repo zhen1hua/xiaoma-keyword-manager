@@ -3358,7 +3358,10 @@ function renderModelEdit() {
       </select>
       <button class="btn btn-outline btn-sm" onclick="addColumnToModel()">添加已有字段</button>
       <span style="color:#ddd">|</span>
-      <input id="newFieldTitle" placeholder="输入中文列名" style="width:130px">
+      <div style="position:relative;width:130px">
+        <input id="newFieldTitle" placeholder="输入中文列名" style="width:130px" autocomplete="off" oninput="searchFieldSuggest(this)" onfocus="searchFieldSuggest(this)" onblur="setTimeout(hideFieldSuggest,200)">
+        <div id="fieldSuggestBox" style="display:none;position:absolute;top:100%;left:0;min-width:180px;z-index:100;background:var(--panel,#fff);border:1px solid var(--border,#ddd);border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow:auto;font-size:12px"></div>
+      </div>
       <button class="btn btn-outline btn-sm" onclick="addCustomFieldToModel()">＋新建自定义字段</button>
     </div>
     ${availFields.length ? '' : '<div style="font-size:11px;color:#bbb;margin-top:4px">所有可用字段均已加入，可通过下方新建自定义字段扩展</div>'}
@@ -3409,13 +3412,64 @@ function addColumnToModel() {
   toast('已添加列（需点击保存模板生效）');
 }
 
+// 新建字段输入实时搜索现有映射字段（避免重复创建同名中文映射）
+function searchFieldSuggest(input) {
+  const q = input.value.trim().toLowerCase();
+  const box = $('fieldSuggestBox');
+  if (!box) return;
+  const m = modelsCache.find(x => x.id === curModelId);
+  const inModel = new Set(m ? m.columns.map(c => c.field) : []);
+  let hits = allFieldDefs().filter(f => !inModel.has(f.field));
+  if (q) hits = hits.filter(f => f.title.toLowerCase().includes(q) || f.field.toLowerCase().includes(q));
+  hits = hits.slice(0, 10);
+  if (!hits.length) { box.style.display = 'none'; return; }
+  box.innerHTML = hits.map(f =>
+    `<div class="field-suggest-item" data-field="${esc(f.field)}" data-title="${esc(f.title)}" style="padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--border,#f0f0f0)" onmouseover="this.style.background='var(--hover,#f5f7ff)'" onmouseout="this.style.background=''">${esc(f.title)} <span style="color:#bbb;font-size:10px">${esc(f.field)}</span></div>`
+  ).join('');
+  box.style.display = '';
+  box.querySelectorAll('.field-suggest-item').forEach(el => {
+    el.addEventListener('mousedown', e => { e.preventDefault(); pickFieldSuggest(el.dataset.field, el.dataset.title); });
+  });
+}
+function hideFieldSuggest() {
+  const box = $('fieldSuggestBox');
+  if (box) box.style.display = 'none';
+}
+function pickFieldSuggest(field, title) {
+  const m = modelsCache.find(x => x.id === curModelId);
+  if (!m) return;
+  if (!m.columns.find(c => c.field === field)) {
+    m.columns.push({ field, title });
+    renderModelEdit();
+    toast(`已选取现有字段「${title}」加入模板（需保存）`);
+  } else { toast('该字段已在模板中'); }
+  hideFieldSuggest();
+}
+
 async function addCustomFieldToModel() {
   const m = modelsCache.find(x => x.id === curModelId);
   if (!m) return;
   const title = $('newFieldTitle').value.trim();
   if (!title) { toast('请输入中文列名'); return; }
+  // 前端唯一性预检查：已有同名中文字段则直接选取加入模板，不重复创建
+  const existing = allFieldDefs().find(f => f.title === title);
+  if (existing) {
+    if (!m.columns.find(c => c.field === existing.field)) {
+      m.columns.push({ field: existing.field, title: existing.title });
+      renderModelEdit();
+      toast(`字段「${title}」已存在，已直接加入模板（需保存）`);
+    } else { toast('该字段已在模板中'); }
+    return;
+  }
   try {
     const r = await API('fields:addCustom', { name: title });
+    if (r.reused) {
+      // 后端兜底：检测到重名并复用已有字段
+      if (!m.columns.find(c => c.field === r.field)) m.columns.push({ field: r.field, title });
+      renderModelEdit();
+      toast(`字段「${title}」已存在，已直接加入模板（需保存）`);
+      return;
+    }
     if (!customFieldsCache.find(f => f.field === r.field)) customFieldsCache.push({ field: r.field, title });
     if (!m.columns.find(c => c.field === r.field)) m.columns.push({ field: r.field, title });
     renderModelEdit();
