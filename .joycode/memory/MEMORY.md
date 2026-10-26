@@ -5,3 +5,5 @@
 - [Electron禁用prompt](feedback_electron_prompt.md) — Electron中window.prompt()被禁用静默返回undefined，必须用自定义弹窗替代
 
 - [JS初始化崩溃排查方法](feedback_js_init_crash.md) — 遇到"多个功能同时失效"时优先检查初始化是否被运行时异常中断，用CDP远程调试捕获异常
+
+- [P6过滤词体系设计](project_p6_filter_system.md) — P6批次的过滤词对已入库词生效机制、被过滤词表转移/恢复/豁免设计、过滤词库多选过滤的设计决策
