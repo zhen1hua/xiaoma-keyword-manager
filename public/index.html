@@ -105,6 +105,7 @@ tbody tr:hover { background:#fffaf5; }
 .comp-low { color:#52c41a; font-weight:600; }
 .src-badge { display:inline-block; background:#f0f0f0; color:#888; border-radius:4px; padding:1px 6px; font-size:11px; }
 .excl-tag { display:inline-block; background:#fff1f0; color:#ff4d4f; border-radius:4px; padding:1px 6px; font-size:11px; }
+.dup-mark { display:inline-block; background:#fffbe6; color:#d4b106; border:1px solid #ffe58f; border-radius:4px; padding:0 5px; font-size:10px; margin-left:5px; vertical-align:middle; }
 .note-cell { cursor:pointer; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .empty-state { text-align:center; padding:50px 20px; color:#bbb; }
 .empty-state .big { font-size:36px; margin-bottom:8px; }
@@ -260,6 +261,8 @@ tbody tr:hover { background:#fffaf5; }
     <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
     <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
     <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
+    <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
+    <div class="side-sub" onclick="openCompareLibs()">⚖️ 库间对比</div>
   </div>
   <div class="main-content">
 
@@ -347,6 +350,9 @@ tbody tr:hover { background:#fffaf5; }
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="batchNote()">批量备注</button>
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="batchTag()">批量打标签</button>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <button class="btn btn-outline btn-sm" style="flex:1" onclick="openSetField()">✏️ 批量改字段值</button>
         </div>
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-danger btn-sm" style="flex:1" onclick="deleteKeywords()">删除选中</button>
@@ -532,6 +538,58 @@ tbody tr:hover { background:#fffaf5; }
     <div class="modal-body" style="overflow-y:auto">
       <input id="gsInput" style="width:100%;padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:14px;font-family:inherit" placeholder="输入关键词，查它在哪些词库/暂存中存在…" oninput="debounceGlobalSearch()">
       <div id="gsResults" style="margin-top:12px"><div style="color:#bbb;text-align:center;padding:20px">输入关键词开始搜索</div></div>
+    </div>
+  </div>
+</div>
+<!-- 批量改字段值弹窗 -->
+<div class="modal-mask" id="setFieldMask">
+  <div class="modal" style="width:420px">
+    <div class="modal-head">✏️ 批量改字段值 <span class="close" onclick="closeSetField()">✕</span></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:#888;margin-bottom:8px" id="setFieldHint">将为选中的关键词设置字段值</div>
+      <div style="margin-bottom:10px">
+        <div style="font-size:12px;color:#888;margin-bottom:4px">选择字段：</div>
+        <select id="setFieldSel" style="width:100%;padding:7px;border:1px solid #ddd;border-radius:6px;font-size:13px"></select>
+      </div>
+      <div>
+        <div style="font-size:12px;color:#888;margin-bottom:4px">输入新值：</div>
+        <input id="setFieldVal" style="width:100%;padding:7px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;font-family:inherit" placeholder="留空=清空该字段">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" onclick="confirmSetField()">确认修改</button>
+      <button class="btn btn-outline" onclick="closeSetField()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- 跨库去重检测弹窗 -->
+<div class="modal-mask" id="dedupMask">
+  <div class="modal" style="width:640px">
+    <div class="modal-head">♻️ 跨库去重检测 <span class="close" onclick="closeDedupCheck()">✕</span></div>
+    <div class="modal-body" style="overflow-y:auto">
+      <div id="dedupBody"><div style="color:#bbb;text-align:center;padding:20px">点击下方按钮开始检测…</div></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="runDedupCheck()">检测重复词</button>
+      <button class="btn btn-outline" onclick="closeDedupCheck()">关闭</button>
+    </div>
+  </div>
+</div>
+<!-- 库间对比弹窗 -->
+<div class="modal-mask" id="compareMask">
+  <div class="modal" style="width:700px">
+    <div class="modal-head">⚖️ 库间对比 <span class="close" onclick="closeCompareLibs()">✕</span></div>
+    <div class="modal-body" style="overflow-y:auto">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+        <select id="cmpLibA" style="flex:1;padding:6px;border:1px solid #ddd;border-radius:4px"></select>
+        <span style="color:#aaa">vs</span>
+        <select id="cmpLibB" style="flex:1;padding:6px;border:1px solid #ddd;border-radius:4px"></select>
+        <button class="btn btn-primary btn-sm" onclick="runCompareLibs()">对比</button>
+      </div>
+      <div id="cmpBody"><div style="color:#bbb;text-align:center;padding:20px">选择两个词库进行对比</div></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeCompareLibs()">关闭</button>
     </div>
   </div>
 </div>
@@ -1256,7 +1314,23 @@ function renderColPop(tableKey) {
     </div>` +
     '<div style="font-size:10px;color:#bbb;padding:2px 12px">系统列</div>' +
     sysCols.map(renderCol).join('') +
-    (dataCols.length ? '<div style="font-size:10px;color:#bbb;padding:2px 12px;margin-top:4px;border-top:1px solid #f0f0f0">数据列（来自导入文件，右侧可切换筛选类型）</div>' + dataCols.map(renderDataCol).join('') : '');
+    (dataCols.length ? '<div style="font-size:10px;color:#bbb;padding:2px 12px;margin-top:4px;border-top:1px solid #f0f0f0">数据列（来自导入文件，右侧可切换筛选类型）</div>' + dataCols.map(renderDataCol).join('') : '') +
+    `<div style="padding:6px 12px;border-top:1px solid #f0f0f0;margin-top:4px">
+      <button class="btn btn-outline" style="font-size:10px;padding:2px 8px;width:100%" onclick="addBizColumn('${tableKey}')">＋ 新增业务列（如：我的出价/匹配方式/所属计划）</button>
+    </div>`;
+}
+// 新增业务列（手动添加自定义字段）
+async function addBizColumn(tableKey) {
+  showInputDialog('新增业务列', '输入列名（如：我的出价、匹配方式、所属计划）', '', async (name) => {
+    name = (name || '').trim();
+    if (!name) { toast('列名不能为空'); return; }
+    try {
+      const r = await API('columns:addCustom', { name });
+      await refreshImportedColumns();
+      renderColPop(tableKey);
+      toast(r.existed ? `列「${name}」已存在` : `业务列「${name}」已添加，可在列设置中勾选显示`);
+    } catch (e) { toast('添加业务列失败: ' + e.message); }
+  });
 }
 // 设置字段筛选类型（数值/选项/文本）
 async function setColumnType(field, type) {
@@ -1355,7 +1429,7 @@ function renderKwHead() {
   </tr>`;
 }
 const WORK_CELL = {
-  keyword: r => `<td class="kw-cell">${esc(r.keyword)}</td>`,
+  keyword: r => `<td class="kw-cell">${esc(r.keyword)}${r.exists_in_keywords ? '<span class="dup-mark" title="该词已在已入库关键词中">已入库</span>' : ''}</td>`,
   tags: r => `<td>${renderTags(r.tags)}</td>`,
   competition: r => `<td>${compCell(r.competition)}</td>`,
   search_index: r => `<td>${r.search_index != null ? r.search_index : '-'}</td>`,
@@ -1763,6 +1837,37 @@ function batchTag() {
     } catch (e) { toast('打标签失败: ' + e.message); }
   });
 }
+// 批量改字段值
+function openSetField() {
+  const ids = getSelectedKwIds();
+  if (!ids.length) { toast('请先勾选关键词'); return; }
+  // 可设置的字段：备注 + 数据列（排除系统只读字段）
+  const readOnly = new Set(['id','keyword','keyword_lower','status','created_at','updated_at','is_excluded','exclude_reason','batch_id','source_file','library']);
+  const fields = [{ field: 'note', title: '备注' }];
+  for (const c of importedColumnsCache) {
+    if (!readOnly.has(c.field)) fields.push({ field: c.field, title: c.title || c.field });
+  }
+  if (!fields.length) { toast('暂无可设置的字段'); return; }
+  $('setFieldSel').innerHTML = fields.map(f => `<option value="${esc(f.field)}">${esc(f.title)}</option>`).join('');
+  $('setFieldVal').value = '';
+  $('setFieldHint').textContent = `将为选中的 ${ids.length} 条关键词设置字段值`;
+  $('setFieldMask').classList.add('show');
+  setTimeout(() => $('setFieldVal').focus(), 100);
+}
+function closeSetField() { $('setFieldMask').classList.remove('show'); }
+async function confirmSetField() {
+  const ids = getSelectedKwIds();
+  if (!ids.length) { closeSetField(); return; }
+  const field = $('setFieldSel').value;
+  const value = $('setFieldVal').value;
+  if (!field) { toast('请选择字段'); return; }
+  try {
+    await API('keywords:setField', { ids, field, value });
+    toast(`已为 ${ids.length} 条关键词设置字段值`);
+    closeSetField();
+    loadKeywords(kwPage);
+  } catch (e) { toast('设置失败: ' + e.message); }
+}
 
 /* ===== 全局搜索（跨所有词库 + 暂存区）===== */
 const debounceGlobalSearch = debounce(doGlobalSearch, 400);
@@ -1800,6 +1905,80 @@ async function doGlobalSearch() {
     if (!html) html = '<div style="color:#bbb;text-align:center;padding:30px">未找到匹配的关键词</div>';
     $('gsResults').innerHTML = html;
   } catch (e) { $('gsResults').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">搜索失败: ' + esc(e.message) + '</div>'; }
+}
+
+/* ===== 跨库去重检测 ===== */
+function openDedupCheck() { $('dedupMask').classList.add('show'); $('dedupBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">点击下方"检测重复词"开始</div>'; }
+function closeDedupCheck() { $('dedupMask').classList.remove('show'); }
+async function runDedupCheck() {
+  $('dedupBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">检测中…</div>';
+  try {
+    const r = await API('keywords:dedupCheck');
+    if (!r.rows.length) { $('dedupBody').innerHTML = '<div style="color:#52c41a;text-align:center;padding:30px">✓ 没有跨库重复词</div>'; return; }
+    let html = `<div style="font-size:13px;color:#555;margin-bottom:10px">发现 <b style="color:#ff6e00">${r.dupWordCount}</b> 个词出现在多个词库（共 ${r.dupRowCount} 条记录）</div>`;
+    html += r.rows.map(x => `
+      <div style="border:1px solid #f0f0f0;border-radius:6px;padding:8px 10px;margin-bottom:6px">
+        <div class="kw-cell" style="font-size:13px">${esc(x.keyword)}</div>
+        <div style="font-size:11px;color:#888;margin-top:3px">${x.dist.map(d => `<span class="tag-badge">${esc(d.library)}(${d.ids.length})</span>`).join(' ')}</div>
+      </div>`).join('');
+    // 清理选项
+    const libs = [...new Set(r.rows.flatMap(x => x.dist.map(d => d.library)))];
+    html += `<div style="margin-top:14px;padding-top:10px;border-top:1px solid #eee">
+      <div style="font-size:12px;color:#888;margin-bottom:6px">一键清理：保留指定词库，删除其他库中的重复词</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="dedupKeepLib" style="flex:1;padding:5px;border:1px solid #ddd;border-radius:4px;font-size:12px">
+          ${libs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
+        </select>
+        <button class="btn btn-danger btn-sm" onclick="doDedupClean()">清理重复</button>
+      </div>
+    </div>`;
+    $('dedupBody').innerHTML = html;
+  } catch (e) { $('dedupBody').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">检测失败: ' + esc(e.message) + '</div>'; }
+}
+async function doDedupClean() {
+  const keepLib = $('dedupKeepLib').value;
+  if (!keepLib) { toast('请选择保留词库'); return; }
+  if (!confirm(`将保留「${keepLib}」中的词，删除其他库中的重复词。确定继续？`)) return;
+  try {
+    const r = await API('keywords:dedupClean', { keep_library: keepLib });
+    toast(`已清理 ${r.deleted} 条重复记录`);
+    runDedupCheck();
+    loadStats();
+    refreshKwLibraries();
+  } catch (e) { toast('清理失败: ' + e.message); }
+}
+
+/* ===== 库间对比 ===== */
+function openCompareLibs() {
+  $('compareMask').classList.add('show');
+  $('cmpBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">选择两个词库进行对比</div>';
+  // 填充词库下拉
+  const opts = kwLibraries.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+  $('cmpLibA').innerHTML = opts;
+  $('cmpLibB').innerHTML = opts;
+  if (kwLibraries.length > 1) $('cmpLibB').selectedIndex = 1;
+}
+function closeCompareLibs() { $('compareMask').classList.remove('show'); }
+async function runCompareLibs() {
+  const libA = $('cmpLibA').value, libB = $('cmpLibB').value;
+  if (!libA || !libB) { toast('请选择两个词库'); return; }
+  if (libA === libB) { toast('请选择两个不同的词库'); return; }
+  $('cmpBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">对比中…</div>';
+  try {
+    const r = await API('keywords:compareLibs', { libA, libB });
+    const block = (title, words, color) => words.length ? `
+      <div style="margin-bottom:14px">
+        <div style="font-weight:600;font-size:13px;color:${color};margin-bottom:6px">${title}（${words.length}${r.truncated ? '+' : ''}）</div>
+        <div style="max-height:150px;overflow-y:auto;border:1px solid #f0f0f0;border-radius:6px;padding:6px">
+          ${words.map(w => `<div style="font-size:12px;padding:2px 6px;border-bottom:1px solid #fafafa">${esc(w.keyword)}</div>`).join('')}
+        </div>
+      </div>` : '';
+    $('cmpBody').innerHTML =
+      `<div style="font-size:12px;color:#888;margin-bottom:10px">${esc(libA)}（${r.cntA}词） vs ${esc(libB)}（${r.cntB}词）${r.truncated ? ' · 仅显示前500条' : ''}</div>` +
+      block(`仅「${libA}」有`, r.onlyA, '#ff6e00') +
+      block(`仅「${libB}」有`, r.onlyB, '#1890ff') +
+      block('两库共有', r.common, '#52c41a');
+  } catch (e) { $('cmpBody').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">对比失败: ' + esc(e.message) + '</div>'; }
 }
 
 

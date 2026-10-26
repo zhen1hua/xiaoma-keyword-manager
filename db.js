@@ -942,6 +942,15 @@ function handleAPI(action, p = {}) {
         r.source = r.source_type;
         try { r.tags = JSON.parse(r.tags || '[]').join(','); } catch { r.tags = ''; }
       });
+      // P2-12: 标记暂存词是否已存在于已入库主表（批量查询避免 N+1）
+      if (rows.length) {
+        const lowers = rows.map(r => r.keyword_lower).filter(Boolean);
+        if (lowers.length) {
+          const ph = lowers.map(() => '?').join(',');
+          const existSet = new Set(db.prepare(`SELECT keyword_lower FROM keywords WHERE status = 1 AND keyword_lower IN (${ph})`).all(...lowers).map(r => r.keyword_lower));
+          rows.forEach(r => { r.exists_in_keywords = existSet.has(r.keyword_lower) ? 1 : 0; });
+        }
+      }
       const stats = {
         total: db.prepare('SELECT COUNT(*) AS c FROM staging').get().c,
         excluded: db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 1').get().c,
@@ -1234,6 +1243,32 @@ function handleAPI(action, p = {}) {
     // 获取某字段的枚举选项（去重值列表）
     case 'columns:options':
       return { field: p.field, options: getColumnOptions(p.field) };
+    // 手动新增业务列（我的出价/匹配方式/所属计划等，复用自定义字段机制）
+    case 'columns:addCustom': {
+      const name = String(p.name || '').trim();
+      if (!name) throw new Error('列名不能为空');
+      const r = addCustomField(name);
+      // 同步进 imported_columns（默认 text 类型，用户可在列设置中改）
+      const cols = getImportColumns();
+      const titles = getCustomFieldTitles();
+      if (!cols.find(c => c.field === r.field)) {
+        cols.push({ field: r.field, title: name, type: 'text' });
+        setSetting('imported_columns', JSON.stringify(cols));
+      }
+      return { ok: true, field: r.field, title: titles[r.field] || name, existed: r.existed, columns: cols };
+    }
+    // 批量设置字段值（自定义业务列批量改值）
+    case 'keywords:setField': {
+      if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
+      const field = String(p.field || '').trim();
+      if (!field) throw new Error('未指定字段');
+      const kwCols = getTableColumns('keywords');
+      if (!kwCols.includes(field)) throw new Error('字段 ' + field + ' 不存在');
+      const val = String(p.value != null ? p.value : '');
+      const ph = p.ids.map(() => '?').join(',');
+      db.prepare(`UPDATE keywords SET "${field}" = ?, updated_at = unixepoch() WHERE id IN (${ph})`).run(val, ...p.ids);
+      return { ok: true, count: p.ids.length };
+    }
     // --- 已入库关键词词库管理 ---
     case 'library:list': {
       const libs = getLibraries();
@@ -1333,6 +1368,58 @@ function handleAPI(action, p = {}) {
       sets.push('updated_at = unixepoch()');
       db.prepare(`UPDATE keywords SET ${sets.join(', ')} WHERE id IN (${ph})`).run(...params, ...p.ids);
       return { ok: true };
+    }
+    // --- 跨库去重检测（找出在多个词库中出现的关键词）---
+    case 'keywords:dedupCheck': {
+      const rows = db.prepare(`
+        SELECT keyword, keyword_lower, COUNT(DISTINCT library) AS lib_count,
+               GROUP_CONCAT(DISTINCT library) AS libs
+        FROM keywords WHERE status = 1
+        GROUP BY keyword_lower HAVING lib_count > 1
+        ORDER BY lib_count DESC, keyword
+        LIMIT 1000
+      `).all();
+      // 每个重复词的详细分布（id 列表，供清理用）
+      const details = rows.length ? db.prepare(`
+        SELECT keyword_lower, library, GROUP_CONCAT(id) AS ids
+        FROM keywords WHERE status = 1 AND keyword_lower IN (${rows.map(() => '?').join(',')})
+        GROUP BY keyword_lower, library
+      `).all(...rows.map(r => r.keyword_lower)) : [];
+      const map = {};
+      details.forEach(d => { if (!map[d.keyword_lower]) map[d.keyword_lower] = []; map[d.keyword_lower].push({ library: d.library, ids: d.ids.split(',').map(Number) }); });
+      rows.forEach(r => { r.dist = map[r.keyword_lower] || []; });
+      const dupWordCount = rows.length;
+      const dupRowCount = rows.reduce((s, r) => s + r.dist.reduce((ss, d) => ss + d.ids.length, 0), 0);
+      return { rows, dupWordCount, dupRowCount };
+    }
+    // --- 跨库去重清理（保留指定库，删除其他库中的重复词）---
+    case 'keywords:dedupClean': {
+      const keepLib = String(p.keep_library || '').trim();
+      if (!keepLib) throw new Error('请指定要保留的词库');
+      const dupRows = db.prepare(`
+        SELECT keyword_lower FROM keywords WHERE status = 1
+        GROUP BY keyword_lower HAVING COUNT(DISTINCT library) > 1
+      `).all();
+      if (!dupRows.length) return { ok: true, deleted: 0 };
+      const lowers = dupRows.map(r => r.keyword_lower);
+      const ph = lowers.map(() => '?').join(',');
+      // 删除：重复词中 library != keepLib 的行
+      const r = db.prepare(`DELETE FROM keywords WHERE status = 1 AND keyword_lower IN (${ph}) AND library != ?`).run(...lowers, keepLib);
+      return { ok: true, deleted: r.changes };
+    }
+    // --- 库间对比（A独有 / B独有 / 共有）---
+    case 'keywords:compareLibs': {
+      const libA = String(p.libA || '').trim();
+      const libB = String(p.libB || '').trim();
+      if (!libA || !libB) throw new Error('请选择两个词库进行对比');
+      if (libA === libB) throw new Error('请选择两个不同的词库');
+      const LIMIT = 500;
+      const onlyA = db.prepare(`SELECT keyword FROM keywords WHERE status = 1 AND library = ? AND keyword_lower NOT IN (SELECT keyword_lower FROM keywords WHERE status = 1 AND library = ?) ORDER BY search_index DESC LIMIT ?`).all(libA, libB, LIMIT);
+      const onlyB = db.prepare(`SELECT keyword FROM keywords WHERE status = 1 AND library = ? AND keyword_lower NOT IN (SELECT keyword_lower FROM keywords WHERE status = 1 AND library = ?) ORDER BY search_index DESC LIMIT ?`).all(libB, libA, LIMIT);
+      const common = db.prepare(`SELECT keyword FROM keywords WHERE status = 1 AND library = ? AND keyword_lower IN (SELECT keyword_lower FROM keywords WHERE status = 1 AND library = ?) ORDER BY search_index DESC LIMIT ?`).all(libA, libB, LIMIT);
+      const cntA = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1 AND library = ?').get(libA).c;
+      const cntB = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1 AND library = ?').get(libB).c;
+      return { onlyA, onlyB, common, cntA, cntB, truncated: onlyA.length >= LIMIT || onlyB.length >= LIMIT || common.length >= LIMIT };
     }
     // --- 全局搜索（跨所有词库 + 暂存区，查某词是否存在）---
     case 'search:global': {
