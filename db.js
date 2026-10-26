@@ -376,6 +376,13 @@ function getImportColumns() {
     return cols.map(c => ({ type: 'range', ...c }));
   } catch { return []; }
 }
+// 已隐藏列（表面删除：前端不显示，但映射名/表列永久保留，重新导入同名自动映射）
+function getHiddenColumns() {
+  try { return JSON.parse(getSetting('hidden_columns', '[]')); } catch { return []; }
+}
+function setHiddenColumns(arr) { setSetting('hidden_columns', JSON.stringify(arr)); }
+// 核心系统字段：运行必需，不可删除/隐藏
+const CORE_SYS_FIELDS = new Set(['id', 'keyword', 'keyword_lower', 'library', 'category', 'created_at', 'status', 'updated_at', 'is_excluded', 'exclude_reason', 'batch_id', 'word', 'word_lower']);
 // mapping: { header: field }，将映射结果累计到 imported_columns（同 field 取最新 title）
 function mergeImportColumns(mapping) {
   const cols = getImportColumns();
@@ -388,6 +395,9 @@ function mergeImportColumns(mapping) {
   }
   const merged = Object.values(byField);
   setSetting('imported_columns', JSON.stringify(merged));
+  // 重新导入的列自动恢复显示（从 hidden_columns 移除）
+  const hidden = getHiddenColumns().filter(f => !byField[f]);
+  if (hidden.length !== getHiddenColumns().length) setHiddenColumns(hidden);
   return merged;
 }
 // 自动检测字段类型：对每个字段查询去重值列表（SELECT DISTINCT），全数字→range，去重≤8个非数字值→enum，否则→text
@@ -1658,7 +1668,7 @@ async function handleAPI(action, p = {}) {
       return { sources: addImportSource(p.name) };
     // --- 累计导入列（列设置动态化）---
     case 'columns:list':
-      return { columns: getImportColumns() };
+      return { columns: getImportColumns(), hidden: getHiddenColumns() };
     // 字段重命名（仅中文名，英文字段名不可改）
     case 'field:rename': {
       const field = String(p.field || '').trim();
@@ -1705,34 +1715,51 @@ async function handleAPI(action, p = {}) {
       }
       return { ok: true, field: r.field, title: titles[r.field] || name, existed: r.existed, columns: cols };
     }
-    // 彻底删除数据列：移除 imported_columns/custom_fields/custom_field_titles + ALTER TABLE DROP COLUMN（数据一并清除）
+    // 表面删除数据列：加入 hidden_columns + 从 imported_columns 移除 + 清空三表数据
+    // 映射名（custom_fields/custom_field_titles）和数据库表列永久保留，重新导入同名列自动映射到同一字段
     case 'columns:delete': {
       const field = String(p.field || '').trim();
       if (!field) throw new Error('缺少字段名');
-      // 仅允许删除自定义字段（系统标准字段/保留字段一律不可删）
-      const custom = getCustomFields();
-      if (!custom.includes(field)) throw new Error('系统字段「' + field + '」不允许删除');
-      // 1. 从 imported_columns 移除
+      if (CORE_SYS_FIELDS.has(field)) throw new Error('核心系统字段「' + field + '」不允许删除');
+      // 1. 从 imported_columns 移除（前端不再显示）
       const cols = getImportColumns().filter(c => c.field !== field);
       setSetting('imported_columns', JSON.stringify(cols));
-      // 2. 从 custom_fields 移除
-      const customLeft = custom.filter(f => f !== field);
-      setSetting('custom_fields', JSON.stringify(customLeft));
-      // 3. 从 custom_field_titles 移除
-      const titles = getCustomFieldTitles();
-      delete titles[field];
-      setSetting('custom_field_titles', JSON.stringify(titles));
-      // 4. 删除数据库表列（三表，容错：列不存在时忽略）
-      let dropped = [];
+      // 2. 加入 hidden_columns（表面删除标记）
+      const hidden = getHiddenColumns();
+      if (!hidden.includes(field)) { hidden.push(field); setHiddenColumns(hidden); }
+      // 3. 清空三表该列数据（数据删除，表列结构保留）
+      let cleared = [];
       for (const table of ['staging', 'keywords', 'excluded_keywords']) {
         try {
-          db.exec('ALTER TABLE ' + table + ' DROP COLUMN ' + field);
-          dropped.push(table);
+          db.exec(`UPDATE ${table} SET "${field}" = ''`);
+          cleared.push(table);
         } catch (e) {
-          if (!/no such column|cannot drop/i.test(e.message)) throw e;
+          if (!/no such column/i.test(e.message)) throw e;
         }
       }
-      return { ok: true, field, dropped, columns: cols };
+      // 4. 映射名/表列永久保留：custom_fields / custom_field_titles / 数据库列均不动
+      return { ok: true, field, cleared, columns: cols };
+    }
+    // 恢复隐藏列：从 hidden_columns 移除，重新加入 imported_columns
+    case 'columns:restore': {
+      const field = String(p.field || '').trim();
+      if (!field) throw new Error('缺少字段名');
+      const hidden = getHiddenColumns().filter(f => f !== field);
+      setHiddenColumns(hidden);
+      // 重新加入 imported_columns（标题从映射取，类型默认 range）
+      const cols = getImportColumns();
+      if (!cols.find(c => c.field === field)) {
+        const titles = getCustomFieldTitles();
+        const custom = getCustomFields();
+        let title = titles[field] || getFieldTitle(field) || field;
+        let type = 'range';
+        // 标准数据字段标题预设
+        const STD_DATA_TITLES = { competition: '竞争指数', search_index: '月均搜索指数', bid: '市场出价', tags: '推荐标签', source_type: '来源类型', source_file: '来源文件', source_platform: '来源平台', note: '备注' };
+        if (STD_DATA_TITLES[field]) title = STD_DATA_TITLES[field];
+        cols.push({ field, title, type });
+        setSetting('imported_columns', JSON.stringify(cols));
+      }
+      return { ok: true, field, columns: cols };
     }
     // 表头管理设置：是否允许导入时自动添加新表头为数据列
     case 'columns:getSettings': {

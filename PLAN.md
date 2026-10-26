@@ -103,3 +103,4 @@
 - 2026-10-26：P6-54 完成：导入向导加前5行数据预览——preview返回sampleRows（每个文件前5行全列数据）；向导新增可折叠预览区（默认收起▸/点击展开▾，sticky表头，长文本>40字符截断+省略号+title悬浮全文，多文件显示文件名分隔条）。CDP 29/29 通过 0 异常
 - 2026-10-26：P6-55 完成：新建字段实时搜索+中文映射名唯一——后端addCustomField/getAllFieldTitleMap/field:rename中文名唯一性检查（重复则复用已有字段返回reused）；前端newFieldTitle输入实时搜索下拉（匹配现有字段title，点击选取加入模板）；addCustomFieldToModel前端预检查（同名直接选取不创建）。CDP 27/27 通过 0 异常
 - 2026-10-26：P6-56 完成：表头管理面板+数据列增删改+autoAdd开关——数据管理分组新增"表头管理"标签（系统字段只读+数据列可增删改/切筛选类型/重命名）；columns:delete彻底删列（三表DROP COLUMN+settings移除，系统字段不可删）；autoAdd开关（关闭时导入向导未识别列默认忽略，仍可手动选新增字段）。CDP 43/43 通过 0 异常
+- 2026-10-26：P6-57 完成：表头管理重构——核心字段仅keyword/library/category/created_at（不可删），竞争指数/搜索指数/来源文件等归为数据列；删除改为表面删除（hidden_columns标记+清空数据，映射名/表列永久保留，重新导入同名列自动映射恢复）；新增columns:restore恢复隐藏列；新增数据列输入即搜索匹配现有字段（不允许重复中文名）；列设置/筛选指标过滤hidden列。CDP 56/56 通过 0 异常
