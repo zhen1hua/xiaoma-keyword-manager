@@ -93,6 +93,9 @@ table { width:100%; border-collapse:collapse; }
 thead th { background:#fafafa; padding:8px 10px; text-align:left; font-size:12px; color:#666; font-weight:600; border-bottom:1px solid #eee; cursor:pointer; white-space:nowrap; position:sticky; top:0; z-index:1; }
 thead th:hover { background:#f0f0f0; }
 .sort-ind { color:#ff6e00; font-size:10px; }
+.col-rs { position:absolute; right:0; top:0; width:6px; height:100%; cursor:col-resize; z-index:5; }
+.col-rs:hover { background:rgba(255,110,0,.35); }
+.col-rs.dragging { background:rgba(255,110,0,.5); }
 tbody td { padding:7px 10px; border-bottom:1px solid #f5f5f5; font-size:13px; }
 tbody tr:hover { background:#fffaf5; }
 .kw-cell { font-weight:500; }
@@ -624,6 +627,11 @@ function toast(msg) {
   clearTimeout(t._tid); t._tid = setTimeout(() => t.classList.remove('show'), 2500);
 }
 function debounce(fn, ms = 400) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+// 数字千分位格式化：12345 → "12,345"，非数字原样返回
+function fmtNum(n) {
+  if (n == null || n === '' || isNaN(n)) return n;
+  return Number(n).toLocaleString('zh-CN');
+}
 
 /* ===== 通用输入弹窗（Electron 中 prompt 被禁用） ===== */
 let inputDialogCallback = null;
@@ -650,6 +658,7 @@ $('inputDialogInput').addEventListener('keydown', e => { if (e.key === 'Enter') 
 let curTab = 'work';
 function switchTab(name) {
   curTab = name;
+  try { localStorage.setItem('kw_last_tab', name); } catch {}
   document.querySelectorAll('.side-item, .side-sub').forEach(el => el.classList.toggle('active', el.dataset.tab === name));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
   $('tab-' + name).classList.add('active');
@@ -1275,6 +1284,36 @@ function setColVisible(tableKey, key, visible) {
   saved[key] = visible;
   localStorage.setItem('kwf_cols_' + tableKey, JSON.stringify(saved));
 }
+// ===== 列宽拖拽 =====
+function getColWidths(tableKey) {
+  try { return JSON.parse(localStorage.getItem('kwf_colw_' + tableKey) || '{}'); } catch { return {}; }
+}
+function startColResize(e, tableKey, colKey) {
+  e.preventDefault();
+  e.stopPropagation();
+  const th = e.target.closest('th');
+  const startX = e.clientX;
+  const startW = th.offsetWidth;
+  e.target.classList.add('dragging');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  const onMove = ev => {
+    const w = Math.max(50, startW + ev.clientX - startX);
+    th.style.width = w + 'px';
+  };
+  const onUp = () => {
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+    e.target.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    const widths = getColWidths(tableKey);
+    widths[colKey] = th.offsetWidth;
+    try { localStorage.setItem('kwf_colw_' + tableKey, JSON.stringify(widths)); } catch {}
+  };
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
 function toggleColPop(tableKey) {
   const pop = $(tableKey + 'ColPop');
   if (pop.style.display === 'none') { renderColPop(tableKey); pop.style.display = 'block'; }
@@ -1414,21 +1453,25 @@ document.addEventListener('click', e => {
 });
 function renderWorkHead() {
   const cols = getTableCols('work', WORK_SYS_COLS).filter(c => c.visible);
+  const widths = getColWidths('work');
   $('workHead').innerHTML = `<tr>
     <th style="width:36px"><input type="checkbox" id="workCheckAll" onchange="toggleAllWork(this)"><span class="inv-btn" onclick="invertSelection('.work-check','workCheckAll')" title="反选">反</span></th>
     ${cols.map(c => {
       const sk = COL_SORT_KEYS[c.key];
-      return sk ? `<th onclick="sortStaging('${sk}')">${c.title}<span class="sort-ind" id="ws-${sk}"></span></th>` : `<th>${c.title}</th>`;
+      const w = widths[c.key] ? `width:${widths[c.key]}px;` : '';
+      return `<th style="${w}" data-col="${c.key}">${sk ? `<span onclick="sortStaging('${sk}')">${c.title}<span class="sort-ind" id="ws-${sk}"></span></span>` : c.title}<span class="col-rs" onmousedown="startColResize(event,'work','${c.key}')" title="拖拽调整列宽"></span></th>`;
     }).join('')}
   </tr>`;
 }
 function renderKwHead() {
   const cols = getTableCols('kw', KW_SYS_COLS).filter(c => c.visible);
+  const widths = getColWidths('kw');
   $('kwHead').innerHTML = `<tr>
     <th style="width:36px"><input type="checkbox" id="kwCheckAll" onchange="toggleAllKw(this)"><span class="inv-btn" onclick="invertSelection('.kw-check','kwCheckAll')" title="反选">反</span></th>
     ${cols.map(c => {
       const sk = COL_SORT_KEYS[c.key];
-      return sk ? `<th onclick="sortKeywords('${sk}')">${c.title}<span class="sort-ind" id="ks-${sk}"></span></th>` : `<th>${c.title}</th>`;
+      const w = widths[c.key] ? `width:${widths[c.key]}px;` : '';
+      return `<th style="${w}" data-col="${c.key}">${sk ? `<span onclick="sortKeywords('${sk}')">${c.title}<span class="sort-ind" id="ks-${sk}"></span></span>` : c.title}<span class="col-rs" onmousedown="startColResize(event,'kw','${c.key}')" title="拖拽调整列宽"></span></th>`;
     }).join('')}
   </tr>`;
 }
@@ -1478,10 +1521,10 @@ async function loadStaging(page) {
   const params = {};
   Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined) params[k] = v; });
   const r = await API('staging:list', params);
-  $('wStatTotal').textContent = r.stats.total;
-  $('wStatKeep').textContent = r.stats.kept;
-  $('wStatExcl').textContent = r.stats.excluded;
-  $('wStatResult').textContent = r.total;
+  $('wStatTotal').textContent = fmtNum(r.stats.total);
+  $('wStatKeep').textContent = fmtNum(r.stats.kept);
+  $('wStatExcl').textContent = fmtNum(r.stats.excluded);
+  $('wStatResult').textContent = fmtNum(r.total);
   const cols = getTableCols('work', WORK_SYS_COLS).filter(c => c.visible);
   renderWorkHead();
   $('workBody').innerHTML = r.rows.map(row => renderDynRow(row, cols, WORK_CELL, 'work-check')).join('');
@@ -1492,7 +1535,7 @@ async function loadStaging(page) {
     if (r.stats.total === 0) {
       wEmpty.innerHTML = '<div class="big">📋</div><div>上传CSV文件开始筛选</div><div class="empty-sub">拖拽或点击上方上传区，导入淘宝导出的关键词CSV</div>';
     } else {
-      wEmpty.innerHTML = `<div class="big">🔍</div><div>当前筛选条件下无结果</div><div class="empty-sub">共 ${r.stats.total} 条暂存词被筛选条件过滤</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="resetWorkFilters()">重置筛选条件</button></div>`;
+      wEmpty.innerHTML = `<div class="big">🔍</div><div>当前筛选条件下无结果</div><div class="empty-sub">共 ${fmtNum(r.stats.total)} 条暂存词被筛选条件过滤</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="resetWorkFilters()">重置筛选条件</button></div>`;
     }
   }
   renderPager($('workPager'), workPage, r.total, r.pageSize, loadStaging, 'work');
@@ -1537,7 +1580,7 @@ function renderPager(el, page, total, limit, fn, key) {
   const jumpInput = pages > 3 ? `<input type="number" min="1" max="${pages}" value="${page}" style="width:48px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px;text-align:center" onkeydown="if(event.key==='Enter'){const v=Math.min(${pages},Math.max(1,parseInt(this.value)||1));(${fn.name})(v);}" title="输入页码按回车跳转">` : '';
   el.innerHTML = `
     <button ${page <= 1 ? 'disabled' : ''} onclick="(${fn.name})(${page - 1})">上一页</button>
-    <span class="info">第 ${page} / ${pages} 页 · 共 ${total} 条</span>
+    <span class="info">第 ${fmtNum(page)} / ${fmtNum(pages)} 页 · 共 ${fmtNum(total)} 条</span>
     ${jumpInput}
     ${sel}
     <button ${page >= pages ? 'disabled' : ''} onclick="(${fn.name})(${page + 1})">下一页</button>`;
@@ -1627,10 +1670,10 @@ async function downloadKept(modelId) {
 async function loadStats() {
   try {
     const r = await API('stats');
-    $('hStatKw').textContent = r.keywords;
-    $('hStatStg').textContent = r.staging;
-    $('hStatBrand').textContent = r.brand_words;
-    $('hStatFilter').textContent = r.filter_words;
+    $('hStatKw').textContent = fmtNum(r.keywords);
+    $('hStatStg').textContent = fmtNum(r.staging);
+    $('hStatBrand').textContent = fmtNum(r.brand_words);
+    $('hStatFilter').textContent = fmtNum(r.filter_words);
   } catch (e) {}
 }
 /* ===== 已入库关键词 ===== */
@@ -1655,7 +1698,7 @@ function renderKwLibSubMenus(counts) {
   if (!container) return;
   let html = kwLibraries.map(lib =>
     `<div class="side-sub ${curKwLibrary === lib ? 'active' : ''}" onclick="switchKwLibrary('${esc(lib)}')">
-      <span>${esc(lib)}</span>${counts && counts[lib] != null ? `<span style="font-size:11px;color:#bbb;margin-left:4px">${counts[lib]}</span>` : ''}
+      <span>${esc(lib)}</span>${counts && counts[lib] != null ? `<span style="font-size:11px;color:#bbb;margin-left:4px">${fmtNum(counts[lib])}</span>` : ''}
       ${lib !== '通用库' ? `<span class="del" style="float:right;font-size:11px;color:#ccc" onclick="event.stopPropagation();delKwLibrary('${esc(lib)}')" title="删除该库">✕</span>` : ''}
     </div>`).join('');
   html += `<div class="side-sub" style="color:#bbb;font-size:12px" onclick="addKwLibrary()">＋ 新增词库</div>`;
@@ -1664,6 +1707,7 @@ function renderKwLibSubMenus(counts) {
 function switchKwLibrary(lib) {
   curKwLibrary = lib;
   curKwCat = '';
+  try { localStorage.setItem('kw_last_lib', lib); localStorage.removeItem('kw_last_cat'); } catch {}
   switchTab('keywords');
   refreshKwLibraries();
   loadKeywords(1);
@@ -1704,6 +1748,7 @@ function renderKwCatTabs() {
 }
 function switchKwCat(cat) {
   curKwCat = cat;
+  try { localStorage.setItem('kw_last_cat', cat); } catch {}
   renderKwCatTabs();
   loadKeywords(1);
 }
@@ -1781,9 +1826,9 @@ async function loadKeywords(page) {
   if (curKwCat) params.category = curKwCat;
   if (kwSort.col) { params.sort = kwSort.col; params.dir = kwSort.dir; }
   const r = await API('keywords:list', params);
-  $('kStatTotal').textContent = r.stats ? r.stats.total : r.total;
+  $('kStatTotal').textContent = fmtNum(r.stats ? r.stats.total : r.total);
   $('kStatLib').textContent = curKwLibrary;
-  $('kStatResult').textContent = r.total;
+  $('kStatResult').textContent = fmtNum(r.total);
   const cols = getTableCols('kw', KW_SYS_COLS).filter(c => c.visible);
   renderKwHead();
   $('kwBody').innerHTML = r.rows.map(row => renderDynRow(row, cols, KW_CELL, 'kw-check')).join('');
@@ -1795,7 +1840,7 @@ async function loadKeywords(page) {
     if (totalAll === 0) {
       kEmpty.innerHTML = `<div class="big">📦</div><div>暂无入库关键词</div><div class="empty-sub">先在筛选工作台入库保留词</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="switchTab('work')">前往筛选工作台</button></div>`;
     } else {
-      kEmpty.innerHTML = `<div class="big">🔍</div><div>当前筛选条件下无结果</div><div class="empty-sub">共 ${totalAll} 条关键词被筛选条件过滤</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="resetKwFilters()">重置筛选条件</button></div>`;
+      kEmpty.innerHTML = `<div class="big">🔍</div><div>当前筛选条件下无结果</div><div class="empty-sub">共 ${fmtNum(totalAll)} 条关键词被筛选条件过滤</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="resetKwFilters()">重置筛选条件</button></div>`;
     }
   }
   renderPager($('kwPager'), kwPage, r.total, r.pageSize, loadKeywords, 'keywords');
@@ -2045,7 +2090,7 @@ function renderFilterLibSubMenus(counts) {
   if (!container) return;
   let html = filterLibs.map(lib =>
     `<div class="side-sub ${curFilterLibrary === lib && curTab === 'filter' ? 'active' : ''}" onclick="switchFilterLibrary('${esc(lib)}')">
-      <span>${esc(lib)}</span>${counts && counts[lib] != null ? `<span style="font-size:11px;color:#bbb;margin-left:4px">${counts[lib]}</span>` : ''}
+      <span>${esc(lib)}</span>${counts && counts[lib] != null ? `<span style="font-size:11px;color:#bbb;margin-left:4px">${fmtNum(counts[lib])}</span>` : ''}
       ${lib !== '通用词库' ? `<span class="del" style="float:right;font-size:11px;color:#ccc" onclick="event.stopPropagation();delFilterLibrary('${esc(lib)}')" title="删除该库">✕</span>` : ''}
     </div>`).join('');
   html += `<div class="side-sub" style="color:#bbb;font-size:12px" onclick="addFilterLibrary()">＋ 新增过滤词库</div>`;
@@ -2743,7 +2788,25 @@ refreshImportedColumns().then(() => {
   refreshFilterPlans('kf');
   loadStaging(1);
 });
-refreshKwLibraries();
+// 恢复上次关闭时的词库与类目选择
+try {
+  const lastLib = localStorage.getItem('kw_last_lib');
+  if (lastLib) curKwLibrary = lastLib;
+  const lastCat = localStorage.getItem('kw_last_cat');
+  if (lastCat) curKwCat = lastCat;
+} catch {}
+refreshKwLibraries().then(() => {
+  // 词库可能已被删除，校验后回退通用库
+  if (!kwLibraries.includes(curKwLibrary)) {
+    curKwLibrary = '通用库'; curKwCat = '';
+    refreshKwLibraries();
+  }
+  // 恢复上次标签页（非默认 work 时才切换）
+  try {
+    const lastTab = localStorage.getItem('kw_last_tab');
+    if (lastTab && lastTab !== 'work' && $('tab-' + lastTab)) switchTab(lastTab);
+  } catch {}
+});
 refreshFilterLibraries();
 loadHeaders();
 
