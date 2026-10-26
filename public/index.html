@@ -292,6 +292,7 @@ tbody tr:hover { background:#fffaf5; }
     <div id="kwLibSubMenus"></div>
     <div class="side-group-title">过滤词库</div>
     <div id="filterLibSubMenus"></div>
+    <div class="side-item" data-tab="excluded" onclick="switchTab('excluded')">🚫 被过滤词</div>
     <div class="side-group-title" style="cursor:pointer;user-select:none" onclick="toggleSideGroup('dataMgrGroup', this)"><span class="sg-arrow">▸</span> 数据管理</div>
     <div id="dataMgrGroup" style="display:none">
       <div class="side-sub" data-tab="batches" onclick="switchTab('batches')">导入批次</div>
@@ -405,7 +406,7 @@ tbody tr:hover { background:#fffaf5; }
           <div class="stat-item">已入库 <b id="kStatTotal">0</b></div>
           <div class="stat-item ghost">当前词库：<b id="kStatLib">通用库</b></div>
           <div class="stat-item ghost">当前结果 <b id="kStatResult">0</b></div>
-          <div class="stat-item" id="kExcludedItem" style="display:none;cursor:pointer;color:#ff4d4f" onclick="openExcludedKw()" title="查看被过滤词命中后转移的已入库词">被过滤词 <b id="kExcludedCount">0</b></div>
+          <div class="stat-item" id="kExcludedItem" style="display:none;cursor:pointer;color:#ff4d4f" onclick="switchTab('excluded')" title="查看被过滤词命中后转移的已入库词">被过滤词 <b id="kExcludedCount">0</b></div>
           <div class="stat-item" id="kSelItem" style="display:none">已选 <b id="kSelCount" style="color:var(--primary)">0</b></div>
           <div class="col-settings-wrap" style="margin-left:auto">
             <button class="btn btn-outline btn-sm" onclick="toggleColPop('kw')">⚙ 列设置</button>
@@ -458,6 +459,49 @@ tbody tr:hover { background:#fffaf5; }
       <input type="file" id="filterImportInput" multiple accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFilterImportFiles(this.files)">
       <div class="word-list" id="filterList"></div>
       <div class="pager" id="filterPager"></div>
+    </div>
+  </div>
+
+  <!-- ===== 被过滤词（已入库词命中过滤词后转移至此，可恢复/删除） ===== -->
+  <div id="tab-excluded" class="tab-pane">
+    <div class="work-layout">
+      <div class="filter-panel">
+        <div class="card">
+        <div class="card-title">筛选条件 <button class="btn btn-outline btn-sm" onclick="resetExKwFilters()">重置</button></div>
+        <div class="f-group"><label>关键词</label>
+          <input id="exKwSearch" placeholder="搜索关键词..." style="width:100%;padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px" oninput="debounceExKwSearch()">
+        </div>
+        <div class="f-group"><label>词库</label>
+          <select id="exKwLibSel" onchange="exKwPage=1;refreshExKwCats();loadExcludedKw(1)" style="width:100%;padding:5px 6px;border:1px solid #ddd;border-radius:6px;font-size:12px"></select>
+        </div>
+        <div class="f-group"><label>类目</label>
+          <select id="exKwCatSel" onchange="exKwPage=1;loadExcludedKw(1)" style="width:100%;padding:5px 6px;border:1px solid #ddd;border-radius:6px;font-size:12px"></select>
+        </div>
+        <div style="font-size:12px;color:#888;margin-top:10px;line-height:1.6">已入库词命中过滤词后自动转移至此（不删除原数据）。恢复后的词将<span style="color:var(--primary)">豁免过滤词排除</span>，不再被自动转移。</div>
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button class="btn btn-primary btn-sm" style="flex:1" onclick="restoreExKw()">恢复选中</button>
+          <button class="btn btn-danger btn-sm" style="flex:1" onclick="deleteExKw()">删除选中</button>
+        </div>
+        </div>
+      </div>
+      <div class="card fill result-panel">
+        <div class="stat-bar">
+          <div class="stat-item">被过滤词 <b id="exKwTotalHead">0</b></div>
+          <div class="stat-item" id="exKwSelItem" style="display:none">已选 <b id="exKwSelCount" style="color:var(--primary)">0</b></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
+          <button class="btn btn-outline btn-sm" onclick="selectAllExKw(this)">全选</button>
+          <button class="btn btn-outline btn-sm" onclick="invertExKw()">反选</button>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th style="width:34px"></th><th>关键词</th><th>词库</th><th>类目</th><th>排除原因</th><th>转移时间</th></tr></thead>
+            <tbody id="exKwBody"></tbody>
+          </table>
+          <div class="empty-state" id="exKwEmpty" style="display:none"><div class="big">✅</div><div>没有被过滤词转移的关键词</div></div>
+        </div>
+        <div class="pager" id="exKwPager"></div>
+      </div>
     </div>
   </div>
 
@@ -638,34 +682,6 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 </div>
-<!-- P6: 被过滤词弹窗（已入库词命中过滤词后转移至此，可恢复/删除） -->
-<div class="modal-mask" id="excludedKwMask">
-  <div class="modal" style="width:780px">
-    <div class="modal-head">🚫 被过滤词 <span id="exKwTotalHead" style="font-size:12px;color:#aaa;font-weight:400"></span> <span class="close" onclick="closeExcludedKw()">✕</span></div>
-    <div class="modal-body" style="overflow-y:auto">
-      <div style="font-size:12px;color:#888;margin-bottom:8px">已入库词命中过滤词后自动转移至此（不删除原数据）。恢复后的词将<span style="color:var(--primary)">豁免过滤词排除</span>，不再被自动转移。</div>
-      <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
-        <input id="exKwSearch" placeholder="搜索关键词..." style="flex:1;padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px" oninput="debounceExKwSearch()">
-        <button class="btn btn-outline btn-sm" onclick="selectAllExKw(this)">全选</button>
-        <button class="btn btn-outline btn-sm" onclick="invertExKw()">反选</button>
-        <button class="btn btn-primary btn-sm" onclick="restoreExKw()">恢复选中</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteExKw()">删除选中</button>
-      </div>
-      <div class="table-scroll" style="max-height:380px">
-        <table>
-          <thead><tr><th style="width:34px"></th><th>关键词</th><th>词库</th><th>类目</th><th>排除原因</th><th>转移时间</th></tr></thead>
-          <tbody id="exKwBody"></tbody>
-        </table>
-        <div class="empty-state" id="exKwEmpty" style="display:none"><div class="big">✅</div><div>没有被过滤词转移的关键词</div></div>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <span id="exKwSelInfo" style="font-size:12px;color:#888;margin-right:auto"></span>
-      <div class="pager" id="exKwPager" style="margin:0"></div>
-      <button class="btn btn-outline" onclick="closeExcludedKw()">关闭</button>
-    </div>
-  </div>
-</div>
 <!-- P6: 过滤词导入弹窗 -->
 <div class="modal-mask" id="filterImportMask">
   <div class="modal" style="width:560px">
@@ -825,6 +841,7 @@ function switchTab(name) {
   }
   if (name === 'keywords') loadKeywords(1);
   if (name === 'filter') loadFilters();
+  if (name === 'excluded') { refreshExKwFilters(); loadExcludedKw(1); }
   if (name === 'batches') loadBatches();
   if (name === 'charts') loadCharts();
   if (name === 'effect') loadEffect(1);
@@ -957,7 +974,7 @@ async function doImport(fileData, columnMapping, sourcePlatform) {
 
 /* ===== 每页条数设置（自动适应屏幕 / 手动指定）===== */
 const PAGE_SIZE_OPTS = ['auto', '20', '50', '100', '200', '500'];
-const pageSettings = { work: 'auto', keywords: 'auto', brand: 'auto', filter: 'auto' };
+const pageSettings = { work: 'auto', keywords: 'auto', brand: 'auto', filter: 'auto', excluded: 'auto' };
 
 // 自动模式：根据窗口可见区域高度计算
 function calcAutoPageSize(type) {
@@ -978,7 +995,8 @@ function onPageSizeChange(key, val) {
   pageSettings[key] = val;
   if (key === 'work') loadStaging(1);
   else if (key === 'keywords') loadKeywords(1);
-  else if (key === 'filter') loadFilters();
+  else if (key === 'filter') loadFilters(1);
+  else if (key === 'excluded') loadExcludedKw(1);
 }
 
 /* ===== 共享筛选面板（暂存表与已入库关键词标准统一，后续改动只改这里） ===== */
@@ -1896,7 +1914,7 @@ function renderPager(el, page, total, limit, fn, key) {
   const sel = key ? `<select onchange="onPageSizeChange('${key}', this.value)">
     ${PAGE_SIZE_OPTS.map(o => `<option value="${o}" ${pageSettings[key] === o ? 'selected' : ''}>${o === 'auto' ? '自动适应' : o + '条/页'}</option>`).join('')}
   </select>` : '';
-  const jumpInput = pages > 3 ? `<input type="number" min="1" max="${pages}" value="${page}" style="width:48px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px;text-align:center" onkeydown="if(event.key==='Enter'){const v=Math.min(${pages},Math.max(1,parseInt(this.value)||1));(${fn.name})(v);}" title="输入页码按回车跳转">` : '';
+  const jumpInput = pages > 3 ? `<input type="number" min="1" max="${pages}" value="${page}" style="width:48px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px;text-align:center" onkeydown="if(event.key==='Enter'){this.nextElementSibling.click()}" title="输入页码跳转"><button class="btn btn-outline btn-sm" style="padding:2px 8px" onclick="const v=Math.min(${pages},Math.max(1,parseInt(this.previousElementSibling.value)||1));(${fn.name})(v)">跳转</button>` : '';
   el.innerHTML = `
     <button ${page <= 1 ? 'disabled' : ''} onclick="(${fn.name})(${page - 1})">上一页</button>
     <span class="info">第 ${fmtNum(page)} / ${fmtNum(pages)} 页 · 共 ${fmtNum(total)} 条</span>
@@ -2001,13 +2019,42 @@ async function loadStats() {
 /* ===== P6: 被过滤词表（已入库词命中过滤词转移至此，手动恢复/删除） ===== */
 let exKwPage = 1;
 let exKwSearchTimer = null;
-function debounceExKwSearch() { clearTimeout(exKwSearchTimer); exKwSearchTimer = setTimeout(() => { exKwPage = 1; loadExcludedKw(); }, 300); }
-function openExcludedKw() { $('excludedKwMask').classList.add('show'); exKwPage = 1; loadExcludedKw(); }
-function closeExcludedKw() { $('excludedKwMask').classList.remove('show'); }
-async function loadExcludedKw() {
+function debounceExKwSearch() { clearTimeout(exKwSearchTimer); exKwSearchTimer = setTimeout(() => { exKwPage = 1; loadExcludedKw(1); }, 300); }
+function refreshExKwFilters() {
+  const libSel = $('exKwLibSel');
+  if (libSel) {
+    let html = '<option value="">全部词库</option>';
+    (kwLibraries || []).forEach(lib => { html += `<option value="${esc(lib)}">${esc(lib)}</option>`; });
+    libSel.innerHTML = html;
+  }
+  refreshExKwCats();
+}
+function refreshExKwCats() {
+  const catSel = $('exKwCatSel');
+  if (!catSel) return;
+  const lib = $('exKwLibSel') ? $('exKwLibSel').value : '';
+  const cats = lib ? (kwCatsCache[lib] || []) : [];
+  let html = '<option value="">全部类目</option>';
+  cats.forEach(c => { html += `<option value="${esc(c)}">${esc(catDisplay(c))}</option>`; });
+  catSel.innerHTML = html;
+}
+function resetExKwFilters() {
+  const s = $('exKwSearch'); if (s) s.value = '';
+  const l = $('exKwLibSel'); if (l) l.value = '';
+  refreshExKwCats();
+  exKwPage = 1;
+  loadExcludedKw(1);
+}
+async function loadExcludedKw(page) {
+  if (page) exKwPage = page;
   try {
-    const r = await API('excluded:list', { page: exKwPage, limit: 100, keyword: $('exKwSearch').value.trim() });
-    $('exKwTotalHead').textContent = `共 ${r.total} 条`;
+    const params = { page: exKwPage, limit: getPageSize('excluded'), keyword: $('exKwSearch') ? $('exKwSearch').value.trim() : '' };
+    const lib = $('exKwLibSel') ? $('exKwLibSel').value : '';
+    const cat = $('exKwCatSel') ? $('exKwCatSel').value : '';
+    if (lib) params.library = lib;
+    if (cat) params.category = cat;
+    const r = await API('excluded:list', params);
+    $('exKwTotalHead').textContent = fmtNum(r.total);
     $('exKwBody').innerHTML = r.rows.map(row => `<tr>
       <td><input type="checkbox" class="exkw-check" value="${row.id}" style="accent-color:var(--primary)" onchange="updateExKwSelInfo()"></td>
       <td>${esc(row.keyword)}</td>
@@ -2017,24 +2064,15 @@ async function loadExcludedKw() {
       <td style="font-size:11px;color:#bbb">${esc(row.excluded_at || '')}</td>
     </tr>`).join('');
     $('exKwEmpty').style.display = r.rows.length ? 'none' : '';
-    renderExKwPager(r.total, r.page, r.pageSize);
+    renderPager($('exKwPager'), exKwPage, r.total, r.pageSize, loadExcludedKw, 'excluded');
     updateExKwSelInfo();
   } catch (e) { toast('加载被过滤词失败: ' + e.message); }
-}
-function renderExKwPager(total, page, pageSize) {
-  const pages = Math.ceil(total / pageSize) || 1;
-  const el = $('exKwPager');
-  if (pages <= 1) { el.innerHTML = ''; return; }
-  let html = '';
-  if (page > 1) html += `<button class="btn btn-outline btn-sm" onclick="exKwPage=1;loadExcludedKw()">首页</button><button class="btn btn-outline btn-sm" onclick="exKwPage=${page - 1};loadExcludedKw()">‹</button>`;
-  html += `<span style="font-size:12px;color:#888">${page}/${pages}</span>`;
-  if (page < pages) html += `<button class="btn btn-outline btn-sm" onclick="exKwPage=${page + 1};loadExcludedKw()">›</button><button class="btn btn-outline btn-sm" onclick="exKwPage=${pages};loadExcludedKw()">末页</button>`;
-  el.innerHTML = html;
 }
 function getSelectedExKwIds() { return [...document.querySelectorAll('.exkw-check:checked')].map(c => +c.value); }
 function updateExKwSelInfo() {
   const n = document.querySelectorAll('.exkw-check:checked').length;
-  $('exKwSelInfo').textContent = n ? `已选 ${n} 条` : '';
+  const item = $('exKwSelItem'), cnt = $('exKwSelCount');
+  if (item) { item.style.display = n ? '' : 'none'; if (cnt) cnt.textContent = n; }
 }
 function selectAllExKw(btn) {
   const checks = document.querySelectorAll('.exkw-check');
@@ -2692,7 +2730,8 @@ async function delFilterLibrary(lib) {
 // --- 统一过滤词页面 ---
 function loadFilterWords() { loadFilters(); }
 let filterPage = 1;
-async function loadFilters() {
+async function loadFilters(page) {
+  if (page) filterPage = page;
   await refreshDisabledCats();
   // P6-arch: 先查类目列表（catsOnly 不返回 rows，避免全量26万+行）
   const rc = await API('filter:list', { library: curFilterLibrary, catsOnly: true });
@@ -3606,7 +3645,8 @@ function applyTheme(name) {
 const debounceResize = debounce(() => {
   if ($('tab-work').classList.contains('active') && pageSettings.work === 'auto') loadStaging(workPage);
   else if ($('tab-keywords').classList.contains('active') && pageSettings.keywords === 'auto') loadKeywords(kwPage);
-  else if ($('tab-filter').classList.contains('active') && pageSettings.filter === 'auto') loadFilters();
+  else if ($('tab-filter').classList.contains('active') && pageSettings.filter === 'auto') loadFilters(filterPage);
+  else if ($('tab-excluded').classList.contains('active') && pageSettings.excluded === 'auto') loadExcludedKw(exKwPage);
 }, 300);
 window.addEventListener('resize', debounceResize);
 

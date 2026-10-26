@@ -7,3 +7,5 @@
 - [JS初始化崩溃排查方法](feedback_js_init_crash.md) — 遇到"多个功能同时失效"时优先检查初始化是否被运行时异常中断，用CDP远程调试捕获异常
 
 - [P6过滤词体系设计](project_p6_filter_system.md) — 过滤词转移/恢复/豁免、两级类目多选、AC自动机+Worker性能架构、迁移智能双模式、UI主题变量化的设计决策
+
+- [列表加载函数必须接收page参数](feedback_list_load_page_param.md) — renderPager通过fn(page)调用列表加载函数，不接收page参数会导致翻页/跳转按钮全部失效
