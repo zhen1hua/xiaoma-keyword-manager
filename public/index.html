@@ -1203,10 +1203,11 @@ function metricPanelScroll(e) {
   if (e.target && e.target.closest && e.target.closest('.metric-dd-panel')) return;
   closeAllMetricPanels();
 }
-/* ===== P6: 过滤词库多选下拉（控制哪些词库参与过滤，全局设置） ===== */
-let disabledFilterLibs = [];
-async function refreshDisabledFilterLibs() {
-  try { const r = await API('settings:get', { key: 'disabled_filter_libs', def: '[]' }); disabledFilterLibs = JSON.parse(r.value || '[]'); } catch { disabledFilterLibs = []; }
+/* ===== P6: 过滤词库多选下拉（两级：词库→类目，控制哪些参与过滤，全局设置） ===== */
+let filterLibStatus = { libraries: [], disabledLibs: [], disabledCats: [] };
+async function refreshFilterLibStatus() {
+  try { filterLibStatus = await API('filter:libs:status'); } catch { filterLibStatus = { libraries: [], disabledLibs: [], disabledCats: [] }; }
+  for (const pfx of ['wf', 'kf']) { renderFilterLibOptions(pfx); updateFilterLibDisplay(pfx); }
 }
 function toggleFilterLibPanel(pf) {
   const panel = $(pf + 'FilterLibPanel');
@@ -1240,36 +1241,58 @@ function toggleFilterLibPanel(pf) {
 function renderFilterLibOptions(pf) {
   const opts = $(pf + 'FilterLibOpts');
   if (!opts) return;
-  opts.innerHTML = filterLibs.map(lib => {
-    const checked = !disabledFilterLibs.includes(lib);
-    return `<label style="display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
-      <input type="checkbox" value="${esc(lib)}" ${checked ? 'checked' : ''} style="accent-color:#ff6e00" onchange="onFilterLibToggle(this)">
-      <span>${esc(lib)}</span></label>`;
+  const libs = filterLibStatus.libraries || [];
+  opts.innerHTML = libs.map(lib => {
+    const cats = lib.cats || [];
+    const enabledCount = cats.filter(c => c.enabled).length;
+    const catRows = cats.map(cat => `<label style="display:flex;align-items:center;gap:6px;padding:3px 8px 3px 26px;font-size:11px;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
+      <input type="checkbox" data-lib="${esc(lib.name)}" value="${esc(cat.name)}" ${cat.enabled ? 'checked' : ''} style="accent-color:#ff6e00" onchange="onFilterCatToggle(this)">
+      <span>${esc(cat.name)}</span></label>`).join('');
+    return `<div style="border-bottom:1px solid #f5f5f5;padding:2px 0">
+      <label style="display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
+      <input type="checkbox" data-lib-group="${esc(lib.name)}" style="accent-color:#ff6e00" onchange="onFilterLibGroupToggle(this)">
+      <span>${esc(lib.name)}</span></label>
+      ${catRows || '<div style="padding:2px 8px 4px 26px;color:#ccc;font-size:11px">（无类目）</div>'}</div>`;
   }).join('') || '<div style="padding:10px;color:#bbb;font-size:12px">暂无过滤词库</div>';
-  updateFilterLibDisplay(pf);
+  // 设置词库级复选框 checked / indeterminate
+  opts.querySelectorAll('input[data-lib-group]').forEach(inp => {
+    const lib = libs.find(l => l.name === inp.dataset.libGroup);
+    if (!lib) return;
+    const cats = lib.cats || [];
+    const enabledCount = cats.filter(c => c.enabled).length;
+    inp.checked = cats.length > 0 && enabledCount === cats.length;
+    inp.indeterminate = enabledCount > 0 && enabledCount < cats.length;
+  });
 }
 function updateFilterLibDisplay(pf) {
   const el = $(pf + 'FilterLibDisplay');
   if (!el) return;
-  const enabled = filterLibs.filter(l => !disabledFilterLibs.includes(l));
-  el.textContent = !filterLibs.length ? '无' : (enabled.length === filterLibs.length ? '全部' : (enabled.length ? `已选 ${enabled.length}/${filterLibs.length}` : '无（不过滤）'));
+  const libs = filterLibStatus.libraries || [];
+  let totalCats = 0, enabledCats = 0;
+  for (const lib of libs) { const cats = lib.cats || []; totalCats += cats.length; enabledCats += cats.filter(c => c.enabled).length; }
+  el.textContent = !libs.length ? '无' : (totalCats === 0 ? '无过滤词' : (enabledCats === totalCats ? '全部' : (enabledCats ? `已选 ${enabledCats}/${totalCats}` : '无（不过滤）')));
 }
-async function onFilterLibToggle(cb) {
-  const lib = cb.value;
+async function onFilterLibGroupToggle(cb) {
+  const lib = cb.dataset.libGroup;
   const enabled = cb.checked;
   try {
-    const r = await API('filter:libs:toggle', { library: lib, enabled });
-    disabledFilterLibs = r.disabled || [];
-    // 同步两个面板的复选框与显示文本
-  for (const pfx of ['wf', 'kf']) {
-      const opts = $(pfx + 'FilterLibOpts');
-      if (opts) opts.querySelectorAll('input').forEach(inp => { if (inp.value === lib) inp.checked = enabled; });
-      updateFilterLibDisplay(pfx);
-    }
-    if (r.transferred) toast(`「${lib}」${enabled ? '加入' : '取消'}过滤，${r.transferred} 条已入库词被转移`);
-    else toast(`「${lib}」已${enabled ? '加入' : '取消'}过滤`);
+    const r = await API('filter:cats:toggle', { library: lib, enabled });
+    await refreshFilterLibStatus();
+    if (r.transferred) toast(`「${lib}」类目已${enabled ? '加入' : '取消'}过滤，${r.transferred} 条已入库词被转移`);
+    else toast(`「${lib}」类目已${enabled ? '加入' : '取消'}过滤`);
     loadStaging(1); loadKeywords(1); loadStats();
-  } catch (e) { toast('操作失败: ' + e.message); cb.checked = !enabled; }
+  } catch (e) { toast('操作失败: ' + e.message); await refreshFilterLibStatus(); }
+}
+async function onFilterCatToggle(cb) {
+  const lib = cb.dataset.lib;
+  const cat = cb.value;
+  const enabled = cb.checked;
+  try {
+    const r = await API('filter:cats:toggle', { library: lib, category: cat, enabled });
+    await refreshFilterLibStatus();
+    if (r.transferred) toast(`${r.transferred} 条已入库词被转移`);
+    loadStaging(1); loadKeywords(1); loadStats();
+  } catch (e) { toast('操作失败: ' + e.message); await refreshFilterLibStatus(); }
 }
 function renderMetricOpts(pf) {
   const active = getActiveMetrics(pf);
@@ -2488,8 +2511,8 @@ async function refreshFilterLibraries() {
     filterLibs = r.libraries || ['通用词库'];
     renderFilterLibSubMenus(r.counts || {});
   } catch (e) { renderFilterLibSubMenus({}); }
-  // P6: 同步刷新筛选面板的过滤词库多选选项与显示（新库默认勾选）
-  for (const pfx of ['wf', 'kf']) renderFilterLibOptions(pfx);
+  // P6: 同步刷新筛选面板的过滤词库多选（两级状态）
+  refreshFilterLibStatus();
 }
 function renderFilterLibSubMenus(counts) {
   const container = $('filterLibSubMenus');
@@ -3468,7 +3491,7 @@ refreshKwLibraries().then(() => {
     if (lastTab && lastTab !== 'work' && $('tab-' + lastTab)) switchTab(lastTab);
   } catch {}
 });
-refreshDisabledFilterLibs().then(() => refreshFilterLibraries()); // P6: 先加载未勾选词库设置再渲染多选选项
+refreshFilterLibStatus(); refreshFilterLibraries(); // P6: 加载过滤词库两级状态（词库→类目）并渲染侧边栏
 loadHeaders();
 
 /* ===== 快捷键 ===== */

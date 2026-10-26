@@ -127,3 +127,8 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
+
+// P6-fix: 退出前 checkpoint WAL 并关闭数据库，防止强杀/快速关闭导致 WAL 数据丢失
+app.on('before-quit', () => {
+  try { dbModule.close(); } catch { /* 忽略 */ }
+});

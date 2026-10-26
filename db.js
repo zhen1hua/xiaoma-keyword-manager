@@ -519,63 +519,97 @@ function getDisabledCategories() {
 function getDisabledFilterLibs() {
   try { return JSON.parse(getSetting('disabled_filter_libs', '[]')); } catch { return []; }
 }
+// P6: 获取未勾选（不参与过滤）的过滤词库类目列表（格式 "词库|类目"）
+function getDisabledFilterCats() {
+  try { return JSON.parse(getSetting('disabled_filter_cats', '[]')); } catch { return []; }
+}
 
 // ===== 排除词预计算（核心性能设计）=====
-// P6 改造：1) 按勾选的过滤词库过滤参与匹配的词  2) 已入库词命中→转移到 excluded_keywords 表（exempt_exclude=1 的豁免）
+// P6-fix 性能优化：
+//   1) 匹配引擎：Map+子串枚举替代大 alternation 正则（上万过滤词时正则编译/匹配严重退化导致卡死）
+//   2) SQL 批量化：按 reason 分组批量 UPDATE/INSERT/DELETE，IN 子句分批（每批500），SQL调用次数从O(N)降至O(数组)
+//   3) 类目级过滤：disabled_filter_cats（"词库|类目"格式），与词库级过滤 AND 叠加
 function recomputeExcluded() {
   const disabled = getDisabledCategories();
   const disabledLibs = getDisabledFilterLibs();
+  const disabledCats = getDisabledFilterCats();
   const rows = db.prepare('SELECT word, word_lower, category, library FROM filter_words').all()
-    .filter(r => !disabled.includes(r.category) && !disabledLibs.includes(r.library));
+    .filter(r => !disabled.includes(r.category) && !disabledLibs.includes(r.library) && !disabledCats.includes(r.library + '|' + r.category));
   // 无生效过滤词：清空暂存标记，不转移已入库词
   if (!rows.length) {
     db.prepare("UPDATE staging SET is_excluded = 0, exclude_reason = ''").run();
     return { total: db.prepare('SELECT COUNT(*) AS c FROM staging').get().c, excluded: 0, transferred: 0 };
   }
-  // 建立词→分类映射（记录具体命中词）
-  const wordMap = new Map(); // word_lower -> { category, word }
+  // 构建匹配引擎：Map<word_lower, {category, word}> + 最长词长度（限制子串枚举范围）
+  const wordMap = new Map();
+  let maxLen = 1;
   for (const r of rows) {
-    if (!wordMap.has(r.word_lower)) wordMap.set(r.word_lower, { category: r.category, word: r.word });
+    if (!wordMap.has(r.word_lower)) {
+      wordMap.set(r.word_lower, { category: r.category, word: r.word });
+      if (r.word_lower.length > maxLen) maxLen = r.word_lower.length;
+    }
   }
-  const allWords = [...wordMap.keys()].sort((a, b) => b.length - a.length);
-  const allRegex = new RegExp(allWords.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
-  // ---- 1. 暂存表标记 ----
-  const stmts = {
-    clear: db.prepare("UPDATE staging SET is_excluded = 0, exclude_reason = ''"),
-    mark: db.prepare('UPDATE staging SET is_excluded = 1, exclude_reason = ? WHERE id = ?'),
-    getAll: db.prepare('SELECT id, keyword FROM staging')
-  };
-  stmts.clear.run();
-  const staging = stmts.getAll.all();
-  let excluded = 0;
-  // ---- 2. 已入库词命中转移至 excluded_keywords（exempt_exclude=1 豁免）----
-  let transferred = 0;
-  const kwRows = db.prepare('SELECT id, keyword FROM keywords WHERE exempt_exclude = 0').all();
-  db.prepare('BEGIN').run();
-  try {
-    for (const row of staging) {
-      const m = row.keyword.toLowerCase().match(allRegex);
-      if (m) {
-        const matched = m[0];
-        const info = wordMap.get(matched) || { category: 'other', word: matched };
-        stmts.mark.run(info.category + '|' + info.word, row.id);
-        excluded++;
+  // 子串枚举匹配（长词优先，与旧正则行为一致）：对关键词的每个子串查 Map，O(L*maxLen) 次 O(1) 查找
+  function matchWord(kwLower) {
+    const len = kwLower.length;
+    const limit = Math.min(len, maxLen);
+    for (let l = limit; l >= 1; l--) {
+      for (let s = 0; s + l <= len; s++) {
+        const info = wordMap.get(kwLower.substring(s, s + l));
+        if (info) return info;
       }
     }
-    // 转移已入库命中词：动态列构造 INSERT...SELECT，INSERT 成功才 DELETE（keyword_lower 冲突时保留原词）
-    if (kwRows.length) {
-      const kwCols = db.prepare('PRAGMA table_info(keywords)').all().map(r => r.name).filter(c => c !== 'id');
-      const colList = kwCols.join(', ');
-      const insEx = db.prepare(`INSERT OR IGNORE INTO excluded_keywords(${colList}, exclude_reason, excluded_at) SELECT ${colList}, ?, unixepoch() FROM keywords WHERE id = ?`);
-      const delKw = db.prepare('DELETE FROM keywords WHERE id = ?');
-      for (const row of kwRows) {
-        const m = row.keyword.toLowerCase().match(allRegex);
-        if (m) {
-          const matched = m[0];
-          const info = wordMap.get(matched) || { category: 'other', word: matched };
-          const r = insEx.run(info.category + '|' + info.word, row.id);
-          if (r.changes) { delKw.run(row.id); transferred++; }
-        }
+    return null;
+  }
+  // ---- 收集命中结果（纯内存计算，无SQL）----
+  const staging = db.prepare('SELECT id, keyword FROM staging').all();
+  const stgHits = {}; // reason -> [ids]
+  let excluded = 0;
+  for (const row of staging) {
+    const info = matchWord(row.keyword.toLowerCase());
+    if (info) {
+      const reason = info.category + '|' + info.word;
+      (stgHits[reason] = stgHits[reason] || []).push(row.id);
+      excluded++;
+    }
+  }
+  const kwRows = db.prepare('SELECT id, keyword FROM keywords WHERE exempt_exclude = 0').all();
+  const kwHits = {}; // reason -> [ids]
+  for (const row of kwRows) {
+    const info = matchWord(row.keyword.toLowerCase());
+    if (info) {
+      const reason = info.category + '|' + info.word;
+      (kwHits[reason] = kwHits[reason] || []).push(row.id);
+    }
+  }
+  // ---- 批量写入（事务 + 按 reason 分组 + IN 分批）----
+  const BATCH = 500;
+  const chunks = arr => { const out = []; for (let i = 0; i < arr.length; i += BATCH) out.push(arr.slice(i, i + BATCH)); return out; };
+  let transferred = 0;
+  db.prepare('BEGIN').run();
+  try {
+    // 1. 清空暂存标记
+    db.prepare("UPDATE staging SET is_excluded = 0, exclude_reason = ''").run();
+    // 2. 批量标记暂存命中（按 reason 分组，每组一条 UPDATE）
+    for (const [reason, ids] of Object.entries(stgHits)) {
+      for (const batch of chunks(ids)) {
+        db.prepare(`UPDATE staging SET is_excluded = 1, exclude_reason = ? WHERE id IN (${batch.join(',')})`).run(reason);
+      }
+    }
+    // 3. 批量转移已入库命中词（按 reason 分组 INSERT...SELECT，再统一 DELETE）
+    const kwCols = db.prepare('PRAGMA table_info(keywords)').all().map(r => r.name).filter(c => c !== 'id');
+    const colList = kwCols.join(', ');
+    const allKwHitIds = [];
+    for (const [reason, ids] of Object.entries(kwHits)) {
+      for (const batch of chunks(ids)) {
+        db.prepare(`INSERT OR IGNORE INTO excluded_keywords(${colList}, exclude_reason, excluded_at) SELECT ${colList}, ?, unixepoch() FROM keywords WHERE id IN (${batch.join(',')})`).run(reason);
+      }
+      allKwHitIds.push(...ids);
+    }
+    if (allKwHitIds.length) {
+      for (const batch of chunks(allKwHitIds)) {
+        const r = db.prepare(`DELETE FROM keywords WHERE id IN (${batch.join(',')})`).run();
+        transferred += r.changes;
       }
     }
     db.prepare('COMMIT').run();
@@ -1158,10 +1192,14 @@ function handleAPI(action, p = {}) {
     case 'filter:library:add':
       return { libraries: addFilterLibrary(p.name), added: String(p.name || '').trim() };
     case 'filter:library:delete': {
-      const libs = deleteFilterLibrary(p.name);
+      const libName = String(p.name || '').trim();
+      const libs = deleteFilterLibrary(libName);
       // P6: 同步从"未勾选过滤词库"列表移除已删的库
-      const disabled = getDisabledFilterLibs().filter(l => l !== p.name);
+      const disabled = getDisabledFilterLibs().filter(l => l !== libName);
       setSetting('disabled_filter_libs', JSON.stringify(disabled));
+      // P6-fix: 同步清理该库的类目级屏蔽记录（"库名|类目"格式）
+      const disabledCats = getDisabledFilterCats().filter(c => !c.startsWith(libName + '|'));
+      setSetting('disabled_filter_cats', JSON.stringify(disabledCats));
       return { libraries: libs };
     }
     // --- 过滤词类目管理（任意库下可新建类目） ---
@@ -1196,6 +1234,46 @@ function handleAPI(action, p = {}) {
       if (p.enabled && idx >= 0) disabled.splice(idx, 1);
       else if (!p.enabled && idx < 0) disabled.push(lib);
       setSetting('disabled_filter_libs', JSON.stringify(disabled));
+      const rc = recomputeExcluded();
+      return { ok: true, disabled, ...rc };
+    }
+    // --- P6: 过滤词库+类目勾选状态（两级分组，供筛选面板渲染） ---
+    case 'filter:libs:status': {
+      const libs = getFilterLibraries();
+      const disabledLibs = getDisabledFilterLibs();
+      const disabledCats = getDisabledFilterCats();
+      const libraries = libs.map(lib => {
+        const cats = getFilterCats(lib);
+        return {
+          name: lib,
+          enabled: !disabledLibs.includes(lib),
+          cats: cats.map(cat => ({
+            name: cat,
+            enabled: !disabledCats.includes(lib + '|' + cat)
+          }))
+        };
+      });
+      return { libraries, disabledLibs, disabledCats };
+    }
+    // --- P6: 过滤词库类目勾选切换（单个类目或整库批量） ---
+    case 'filter:cats:toggle': {
+      const lib = String(p.library || '').trim();
+      if (!lib) throw new Error('缺少词库名');
+      const disabled = getDisabledFilterCats();
+      let cats;
+      if (p.category) {
+        cats = [String(p.category)];
+      } else {
+        // 批量：该词库下所有类目
+        cats = getFilterCats(lib);
+      }
+      for (const cat of cats) {
+        const key = lib + '|' + cat;
+        const idx = disabled.indexOf(key);
+        if (p.enabled && idx >= 0) disabled.splice(idx, 1);
+        else if (!p.enabled && idx < 0) disabled.push(key);
+      }
+      setSetting('disabled_filter_cats', JSON.stringify(disabled));
       const rc = recomputeExcluded();
       return { ok: true, disabled, ...rc };
     }
@@ -1274,31 +1352,38 @@ function handleAPI(action, p = {}) {
       const lib = p.library || '通用词库';
       const cat = p.category || 'custom';
       if (!files.length) throw new Error('未选择文件');
+      // P6-fix: 自动注册新库到 filter_libraries（否则导入到新库后界面不显示但过滤词仍生效，造成"隐形库"）
+      if (!getFilterLibraries().includes(lib)) addFilterLibrary(lib);
       // 确保类目已注册
       db.prepare('INSERT OR IGNORE INTO filter_categories(library, category) VALUES(?, ?)').run(lib, cat);
       const ins = db.prepare('INSERT OR IGNORE INTO filter_words(word, word_lower, category, library) VALUES(?, ?, ?, ?)');
       let added = 0, totalWords = 0;
-      for (const f of files) {
-        let parsed = parseFile(f);
-        if ((!parsed || (parsed.headers.length === 1 && /\.csv$/i.test(f.filename || ''))) && !f.excel) {
-          parsed = parseTxt(f.content || '');
+      // P6-fix: 事务批量提交，避免逐条自动提交导致大量导入极慢/卡死
+      db.prepare('BEGIN').run();
+      try {
+        for (const f of files) {
+          let parsed = parseFile(f);
+          if ((!parsed || (parsed.headers.length === 1 && /\.csv$/i.test(f.filename || ''))) && !f.excel) {
+            parsed = parseTxt(f.content || '');
+          }
+          if (!parsed) continue;
+          let words;
+          if (parsed.headers.length === 1) {
+            // 单列：所有行的该列值都是词
+            words = parsed.rows.map(r => String(r[parsed.headers[0]] || '').trim()).filter(Boolean);
+          } else {
+            // 多列：取用户选定的列（默认第一列）
+            const col = (p.columns && p.columns[f.filename]) || parsed.headers[0];
+            words = parsed.rows.map(r => String(r[col] || '').trim()).filter(Boolean);
+          }
+          for (const w of words) {
+            totalWords++;
+            const r = ins.run(w, w.toLowerCase(), cat, lib);
+            if (r.changes) added++;
+          }
         }
-        if (!parsed) continue;
-        let words;
-        if (parsed.headers.length === 1) {
-          // 单列：所有行的该列值都是词
-          words = parsed.rows.map(r => String(r[parsed.headers[0]] || '').trim()).filter(Boolean);
-        } else {
-          // 多列：取用户选定的列（默认第一列）
-          const col = (p.columns && p.columns[f.filename]) || parsed.headers[0];
-          words = parsed.rows.map(r => String(r[col] || '').trim()).filter(Boolean);
-        }
-        for (const w of words) {
-          totalWords++;
-          const r = ins.run(w, w.toLowerCase(), cat, lib);
-          if (r.changes) added++;
-        }
-      }
+        db.prepare('COMMIT').run();
+      } catch (e) { db.prepare('ROLLBACK').run(); throw e; }
       let rc = { excluded: 0, transferred: 0 };
       if (added) rc = recomputeExcluded();
       return { ok: true, added, duplicates: totalWords - added, ...rc };
