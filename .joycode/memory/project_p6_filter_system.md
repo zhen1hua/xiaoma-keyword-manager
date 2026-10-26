@@ -1,15 +1,15 @@
 ---
 name: P6过滤词体系设计
-description: 过滤词对已入库词生效机制、转移/恢复/豁免、两级类目多选、匹配引擎重写、隐形库修复的设计决策
+description: 过滤词转移/恢复/豁免、两级类目多选、AC自动机+Worker性能架构、隐形库修复的设计决策
 type: project
 ---
 
-P6(7df470d)+P6-fix(f30eb24)过滤词体系核心设计：
+P6(7df470d)+P6-fix(f30eb24)+P6-arch(2e39b76)过滤词体系核心设计：
 
 1. 命中过滤词的已入库词转移到 excluded_keywords 表（不删除）；恢复手动操作，恢复后标记 exempt_exclude=1 豁免后续自动转移。
 2. 两级类目多选：前端只操作类目级屏蔽 disabled_filter_cats（"词库|类目"），词库复选框=批量快捷操作；状态统一由 filter:libs:status 获取。
-3. 匹配引擎：Map+子串枚举替代大alternation正则（上万词正则退化卡死）；SQL按reason分组IN分批500+事务。
-4. filter:import 必须自动注册新库到 filter_libraries，否则隐形库（界面不显示但过滤词静默生效）。
+3. 性能架构（AC自动机+Worker）：ac.js 实现 Aho-Corasick（匹配O(文本长度)与过滤词数无关）；match-worker.js Worker线程常驻引擎（只读DB构建+批量匹配）；toggle不重建引擎（Worker内按disabled过滤命中），仅过滤词增删标记engineDirty重建；recomputeExcluded为async+并发锁。
+4. filter:import 必须自动注册新库到 filter_libraries（否则隐形库）；filter:list 必须分页（pageSize默认200）或catsOnly，禁止全量返回26万+行。
 
-**Why:** 用户反馈大量过滤词导入极卡+重开丢数据；两级类目为明确需求；隐形库在性能测试中发现。
-**How to apply:** 保持豁免标记语义；新过滤词来源必须注册库；匹配逻辑不可回退正则；删库/类目须清理 disabled_filter_cats。
+**Why:** 用户26.7万过滤词极卡几乎没法用，要求百万级毫秒响应。实测toggle 900ms→8ms、filter:list 6.3s→46ms。
+**How to apply:** 匹配逻辑改动不可回退子串枚举/正则；新过滤词来源必须注册库+标记dirty；filter:list类查询必须分页；引擎只在Worker内构建，主进程禁止全量读filter_words构建引擎。

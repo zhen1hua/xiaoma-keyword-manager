@@ -1227,6 +1227,33 @@ async function handleAPI(action, p = {}) {
         markEngineDirty(); await recomputeExcluded();
       }
       return { ok: true };
+    case 'filter:move': {
+      // 整库迁移：fromLibrary → library，category 可选（空=保留原类目）
+      const fromLib = String(p.fromLibrary || '');
+      const toLib = String(p.library || '');
+      if (!fromLib) return { ok: false, error: '缺少源词库' };
+      if (!toLib) return { ok: false, error: '缺少目标词库' };
+      if (fromLib === toLib && !p.category) return { ok: false, error: '源库与目标库相同，请指定目标类目' };
+      const cat = String(p.category || '').trim();
+      const regCat = db.prepare('INSERT OR IGNORE INTO filter_categories(library, category, sort_order) VALUES(?, ?, ?)');
+      if (cat) {
+        // 指定类目：全部归入该类目
+        const maxSort = db.prepare('SELECT MAX(sort_order) AS m FROM filter_categories WHERE library = ?').get(toLib);
+        regCat.run(toLib, cat, (maxSort && maxSort.m != null ? maxSort.m + 1 : 0));
+      } else {
+        // 保留原类目：把源库实际用到的类目注册到目标库
+        const srcCats = db.prepare("SELECT DISTINCT category FROM filter_words WHERE library = ? AND category != ''").all(fromLib);
+        for (const sc of srcCats) {
+          const maxSort = db.prepare('SELECT MAX(sort_order) AS m FROM filter_categories WHERE library = ?').get(toLib);
+          regCat.run(toLib, sc.category, (maxSort && maxSort.m != null ? maxSort.m + 1 : 0));
+        }
+      }
+      const r = cat
+        ? db.prepare('UPDATE filter_words SET library = ?, category = ? WHERE library = ?').run(toLib, cat, fromLib)
+        : db.prepare('UPDATE filter_words SET library = ? WHERE library = ?').run(toLib, fromLib);
+      if (r.changes) { markEngineDirty(); await recomputeExcluded(); }
+      return { ok: true, moved: r.changes };
+    }
     // --- 过滤词库管理（多库） ---
     case 'filter:library:list': {
       const libs = getFilterLibraries();
@@ -1722,6 +1749,29 @@ async function handleAPI(action, p = {}) {
     }
     // --- 关键词移动（词库/类目）---
     case 'keywords:move': {
+      // 整库迁移模式：fromLibrary → library，category 可选（空=保留原类目）
+      if (p.fromLibrary) {
+        const fromLib = String(p.fromLibrary);
+        const toLib = String(p.library || '');
+        if (!toLib) throw new Error('未指定目标词库');
+        if (fromLib === toLib && !p.category) throw new Error('源库与目标库相同，请指定目标类目');
+        const cat = String(p.category || '').trim();
+        const kwCats = getLibCategories();
+        if (!kwCats[toLib]) kwCats[toLib] = [];
+        if (cat) {
+          if (!kwCats[toLib].includes(cat)) kwCats[toLib].push(cat);
+          setSetting('kw_lib_categories', JSON.stringify(kwCats));
+          const r = db.prepare('UPDATE keywords SET library = ?, category = ?, updated_at = unixepoch() WHERE library = ? AND status = 1').run(toLib, cat, fromLib);
+          return { ok: true, moved: r.changes };
+        } else {
+          const srcCats = kwCats[fromLib] || [];
+          for (const sc of srcCats) if (!kwCats[toLib].includes(sc)) kwCats[toLib].push(sc);
+          setSetting('kw_lib_categories', JSON.stringify(kwCats));
+          const r = db.prepare('UPDATE keywords SET library = ?, updated_at = unixepoch() WHERE library = ? AND status = 1').run(toLib, fromLib);
+          return { ok: true, moved: r.changes };
+        }
+      }
+      // 按ids移动（原有逻辑）
       if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
       const ph = p.ids.map(() => '?').join(',');
       const sets = []; const params = [];
