@@ -917,19 +917,9 @@ async function handleFiles(files) {
   let modelId = null;
   const sel = $('importModelSel');
   if (sel && sel.value) modelId = parseInt(sel.value);
-  // 预检：解析表头+自动匹配，弹出导入向导
+  // 预检：解析表头+自动匹配，弹出导入向导（每次导入都弹向导，导入过的文件按上次配置预填）
   try {
     const r = await API('import:preview', { files: fileData, model_id: modelId });
-    // 全部列均自动匹配成功（无新增字段）时跳过向导，直接导入
-    const hasNew = Object.values(r.matches).some(m => m.type === 'new');
-    if (!hasNew && Object.keys(r.matches).length) {
-      const autoMapping = {};
-      for (const [h, m] of Object.entries(r.matches)) autoMapping[h] = m.field;
-      if (Object.values(autoMapping).includes('keyword')) {
-        await doImport(fileData, autoMapping, '');
-        return;
-      }
-    }
     wizFileData = fileData;
     wizModelId = modelId;
     wizPreviewData = r;
@@ -3513,32 +3503,55 @@ const WIZ_STD_KEYS = ['keyword', 'competition', 'search_index', 'bid', 'tags', '
 
 function showImportWizard() {
   const r = wizPreviewData;
+  const lastCfg = r.lastConfig || null;
+  const lastMap = lastCfg ? (lastCfg.column_mapping || {}) : {};
   // 来源下拉
   const sel = $('wizSourceSel');
   sel.innerHTML = '<option value="">不指定来源</option>' +
     r.sources.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-  $('wizSourceInput').value = '';
-  $('wizSourceInput').style.display = 'none';
-  $('wizNewSourceBtn').textContent = '+ 新来源';
+  // 来源预填：上次配置优先
+  let srcPrefilled = false;
+  if (lastCfg && lastCfg.source_platform) {
+    const hit = [...sel.options].find(o => o.value === lastCfg.source_platform);
+    if (hit) { sel.value = lastCfg.source_platform; srcPrefilled = true; }
+    else { // 下拉无此来源，切输入框模式填入
+      $('wizSourceInput').style.display = ''; $('wizSourceInput').value = lastCfg.source_platform;
+      sel.style.display = 'none'; $('wizNewSourceBtn').textContent = '选择已有';
+      srcPrefilled = true;
+    }
+  }
+  if (!srcPrefilled) {
+    $('wizSourceInput').value = '';
+    $('wizSourceInput').style.display = 'none';
+    $('wizNewSourceBtn').textContent = '+ 新来源';
+  }
   // 文件信息
   $('wizFiles').innerHTML = r.files.map(f =>
-    `<span style="margin-right:12px">📄 ${esc(f.filename)}（${f.rowCount} 行 / ${f.headers.length} 列）</span>`).join('');
+    `<span style="margin-right:12px">📄 ${esc(f.filename)}（${f.rowCount} 行 / ${f.headers.length} 列）</span>`).join('') +
+    (lastCfg ? `<span style="color:var(--primary);font-size:12px">✓ 已按上次导入「${esc(lastCfg.filename)}」的配置预填</span>` : '');
   // 列映射行（含表头说明行）
   const headRow = `<div class="wiz-map-head" style="background:#f8f9fa;font-size:11px;color:#999;font-weight:600;display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid #eee">
     <span class="wiz-map-header">文件中的列名</span>
     <span class="wiz-map-arrow"></span>
     <span style="flex:1;max-width:220px">软件内字段</span>
   </div>`;
-  $('wizMappingRows').innerHTML = headRow + r.headers.map(h => buildWizMapRow(h, r.matches[h], r.fields)).join('');
+  $('wizMappingRows').innerHTML = headRow + r.headers.map(h => buildWizMapRow(h, r.matches[h], r.fields, lastMap[h])).join('');
   $('importWizardMask').classList.add('show');
 }
 
-function buildWizMapRow(header, match, fields) {
+function buildWizMapRow(header, match, fields, lastField) {
   const isNew = match.type === 'new';
-  const selectedField = !isNew ? match.field : '__new__';
-  const selTitle = isNew ? `＋ 新增字段「${header}」`
+  // 上次导入配置优先：历史映射字段仍存在则预填，否则回退自动匹配
+  let selectedField = !isNew ? match.field : '__new__';
+  if (lastField) {
+    const exists = fields.some(f => f.field === lastField);
+    if (exists) selectedField = lastField;
+    else if (lastField === '__ignore__') selectedField = '__ignore__';
+  }
+  const selTitle = selectedField === '__new__' ? `＋ 新增字段「${header}」`
+    : selectedField === '__ignore__' ? '忽略此列'
     : (selectedField ? (fields.find(f => f.field === selectedField) || {}).title || selectedField : '忽略此列');
-  return `<div class="wiz-map-row" data-header="${esc(header)}">
+  return `<div class="wiz-map-row ${selectedField === '__ignore__' ? 'wiz-ignored' : ''}" data-header="${esc(header)}">
     <span class="wiz-map-header" title="${esc(header)}">${esc(header)}</span>
     <span class="wiz-map-arrow">→</span>
     <div class="wiz-field-dd" data-header="${esc(header)}" data-value="${esc(selectedField)}">

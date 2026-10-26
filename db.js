@@ -948,6 +948,16 @@ async function handleAPI(action, p = {}) {
         files: fileInfos, headers: allHeaders, matches,
         fields: [...STD_FIELDS, ...customFields.map(f => ({ field: f, title: fieldTitles[f] || getFieldTitle(f) || f }))],
         sources: getImportSources(),
+        lastConfig: (() => {
+          try {
+            const cfgs = JSON.parse(getSetting('import_file_configs', '{}') || '{}');
+            for (const f of files) {
+              const fn = f.filename || f.fileName || '';
+              if (cfgs[fn]) return { filename: fn, ...cfgs[fn] };
+            }
+          } catch { /* 无历史配置 */ }
+          return null;
+        })(),
       };
     }
     // --- 导入CSV ---
@@ -1077,6 +1087,21 @@ async function handleAPI(action, p = {}) {
         if (newFields.length) detectColumnTypes(newFields);
       }
       if (p.source_platform) addImportSource(p.source_platform);
+      // 保存本次导入配置（按文件名记忆，下次导入同文件自动预填向导）
+      if (resolvedMapping) {
+        try {
+          const cfgs = JSON.parse(getSetting('import_file_configs', '{}') || '{}');
+          for (const pf of parsedFiles) {
+            const fullMap = {};
+            for (const h of pf.parsed.headers) fullMap[h] = resolvedMapping[h] || '__ignore__'; // 未映射列记为忽略
+            cfgs[pf.filename] = { column_mapping: fullMap, source_platform: p.source_platform || '' };
+          }
+          // 最多保留50个文件配置，避免无限增长
+          const keys = Object.keys(cfgs);
+          if (keys.length > 50) for (const k of keys.slice(0, keys.length - 50)) delete cfgs[k];
+          setSetting('import_file_configs', JSON.stringify(cfgs));
+        } catch { /* 配置保存失败不影响导入 */ }
+      }
       // 自动清理导入批次：仅保留近30条
       db.prepare(`DELETE FROM import_batches WHERE id NOT IN (SELECT id FROM import_batches ORDER BY id DESC LIMIT 30)`).run();
       const result = await recomputeExcluded();
