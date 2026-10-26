@@ -364,6 +364,7 @@ tbody tr:hover { background:#fffaf5; }
           <div class="stat-item">已入库 <b id="kStatTotal">0</b></div>
           <div class="stat-item ghost">当前词库：<b id="kStatLib">通用库</b></div>
           <div class="stat-item ghost">当前结果 <b id="kStatResult">0</b></div>
+          <div class="stat-item" id="kExcludedItem" style="display:none;cursor:pointer;color:#ff4d4f" onclick="openExcludedKw()" title="查看被过滤词命中后转移的已入库词">被过滤词 <b id="kExcludedCount">0</b></div>
           <div class="stat-item" id="kSelItem" style="display:none">已选 <b id="kSelCount" style="color:#ff6e00">0</b></div>
           <div class="col-settings-wrap" style="margin-left:auto">
             <button class="btn btn-outline btn-sm" onclick="toggleColPop('kw')">⚙ 列设置</button>
@@ -374,7 +375,7 @@ tbody tr:hover { background:#fffaf5; }
         <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
           <input id="kwNewCatInput" placeholder="新建类目名称..." style="flex:0 1 240px;border:1px solid #ddd;border-radius:6px;padding:5px 10px;font-size:12px">
           <button class="btn btn-outline btn-sm" onclick="addKwCat()">新建类目</button>
-          <button class="btn btn-outline btn-sm" onclick="openModelPick('keywords', getSelectedKwIds())">导出选中</button>
+          <button class="btn btn-outline btn-sm" onclick="exportKeywordsSmart()" title="有选中导出选中，无选中导出当前类目全部">导出</button>
           <button class="btn btn-danger btn-sm" onclick="deleteKeywords()">删除选中</button>
           <span style="flex:1"></span>
           <select id="kwMoveCatSel" style="padding:4px 6px;border:1px solid #ddd;border-radius:4px;font-size:12px;background:#fff;max-width:160px"></select>
@@ -410,8 +411,10 @@ tbody tr:hover { background:#fffaf5; }
         <button class="btn btn-outline btn-sm" onclick="invertWords('filter')">反选</button>
         <button class="btn btn-danger btn-sm" onclick="delSelectedWords('filter')">删除选中</button>
         <button class="btn btn-outline btn-sm" onclick="exportWords('filter')">导出</button>
+        <button class="btn btn-outline btn-sm" onclick="pickFilterImportFile()" title="从文件导入过滤词到当前类目">导入</button>
         <span class="wt-count" id="filterSelCount"></span>
       </div>
+      <input type="file" id="filterImportInput" multiple accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFilterImportFiles(this.files)">
       <div class="word-list" id="filterList"></div>
     </div>
   </div>
@@ -590,6 +593,48 @@ tbody tr:hover { background:#fffaf5; }
     <div class="modal-foot">
       <button class="btn btn-primary" onclick="confirmSetField()">确认修改</button>
       <button class="btn btn-outline" onclick="closeSetField()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- P6: 被过滤词弹窗（已入库词命中过滤词后转移至此，可恢复/删除） -->
+<div class="modal-mask" id="excludedKwMask">
+  <div class="modal" style="width:780px">
+    <div class="modal-head">🚫 被过滤词 <span id="exKwTotalHead" style="font-size:12px;color:#aaa;font-weight:400"></span> <span class="close" onclick="closeExcludedKw()">✕</span></div>
+    <div class="modal-body" style="overflow-y:auto">
+      <div style="font-size:12px;color:#888;margin-bottom:8px">已入库词命中过滤词后自动转移至此（不删除原数据）。恢复后的词将<span style="color:#ff6e00">豁免过滤词排除</span>，不再被自动转移。</div>
+      <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
+        <input id="exKwSearch" placeholder="搜索关键词..." style="flex:1;padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px" oninput="debounceExKwSearch()">
+        <button class="btn btn-outline btn-sm" onclick="selectAllExKw(this)">全选</button>
+        <button class="btn btn-outline btn-sm" onclick="invertExKw()">反选</button>
+        <button class="btn btn-primary btn-sm" onclick="restoreExKw()">恢复选中</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteExKw()">删除选中</button>
+      </div>
+      <div class="table-scroll" style="max-height:380px">
+        <table>
+          <thead><tr><th style="width:34px"></th><th>关键词</th><th>词库</th><th>类目</th><th>排除原因</th><th>转移时间</th></tr></thead>
+          <tbody id="exKwBody"></tbody>
+        </table>
+        <div class="empty-state" id="exKwEmpty" style="display:none"><div class="big">✅</div><div>没有被过滤词转移的关键词</div></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span id="exKwSelInfo" style="font-size:12px;color:#888;margin-right:auto"></span>
+      <div class="pager" id="exKwPager" style="margin:0"></div>
+      <button class="btn btn-outline" onclick="closeExcludedKw()">关闭</button>
+    </div>
+  </div>
+</div>
+<!-- P6: 过滤词导入弹窗 -->
+<div class="modal-mask" id="filterImportMask">
+  <div class="modal" style="width:560px">
+    <div class="modal-head">📥 导入过滤词 <span class="close" onclick="cancelFilterImport()">✕</span></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:#888;margin-bottom:8px">目标：<b id="fiTarget"></b></div>
+      <div id="fiFiles"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" onclick="confirmFilterImport()">确认导入</button>
+      <button class="btn btn-outline" onclick="cancelFilterImport()">取消</button>
     </div>
   </div>
 </div>
@@ -917,6 +962,13 @@ function sharedFilterHtml(pf) {
       <select id="${pf}Platform" onchange="${reload}" style="padding:4px 6px;border:1px solid #ddd;border-radius:4px;font-size:12px;background:#fff">
         <option value="">全部</option>
       </select>
+    </div>
+    <div class="f-group" style="position:relative">
+      <label>过滤词库</label>
+      <div class="metric-dd-display" onclick="toggleFilterLibPanel('${pf}')"><span id="${pf}FilterLibDisplay">全部</span> ▾</div>
+      <div class="metric-dd-panel" id="${pf}FilterLibPanel" style="display:none">
+        <div class="metric-dd-opts" id="${pf}FilterLibOpts"></div>
+      </div>
     </div>`;
 }
 // 收集筛选参数（两表共用）
@@ -1150,6 +1202,74 @@ function metricPanelOutside(e) {
 function metricPanelScroll(e) {
   if (e.target && e.target.closest && e.target.closest('.metric-dd-panel')) return;
   closeAllMetricPanels();
+}
+/* ===== P6: 过滤词库多选下拉（控制哪些词库参与过滤，全局设置） ===== */
+let disabledFilterLibs = [];
+async function refreshDisabledFilterLibs() {
+  try { const r = await API('settings:get', { key: 'disabled_filter_libs', def: '[]' }); disabledFilterLibs = JSON.parse(r.value || '[]'); } catch { disabledFilterLibs = []; }
+}
+function toggleFilterLibPanel(pf) {
+  const panel = $(pf + 'FilterLibPanel');
+  if (!panel) return;
+  if (panel.style.display === 'none') {
+    renderFilterLibOptions(pf);
+    const trigger = panel.parentElement.querySelector('.metric-dd-display');
+    const r = trigger.getBoundingClientRect();
+    const MARGIN = 12;
+    const spaceBelow = window.innerHeight - r.bottom - MARGIN;
+    const spaceAbove = r.top - MARGIN;
+    panel.style.left = r.left + 'px';
+    panel.style.width = r.width + 'px';
+    const opts = panel.querySelector('.metric-dd-opts');
+    if (spaceBelow >= 200 || spaceBelow >= spaceAbove) {
+      panel.style.top = (r.bottom + 2) + 'px'; panel.style.bottom = '';
+      if (opts) opts.style.maxHeight = Math.max(120, spaceBelow) + 'px';
+    } else {
+      panel.style.top = ''; panel.style.bottom = (window.innerHeight - r.top + 2) + 'px';
+      if (opts) opts.style.maxHeight = Math.max(120, spaceAbove) + 'px';
+    }
+    panel.style.display = 'block';
+    setTimeout(() => {
+      document.addEventListener('mousedown', metricPanelOutside, true);
+      document.addEventListener('scroll', metricPanelScroll, true);
+    }, 0);
+  } else {
+    closeAllMetricPanels();
+  }
+}
+function renderFilterLibOptions(pf) {
+  const opts = $(pf + 'FilterLibOpts');
+  if (!opts) return;
+  opts.innerHTML = filterLibs.map(lib => {
+    const checked = !disabledFilterLibs.includes(lib);
+    return `<label style="display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
+      <input type="checkbox" value="${esc(lib)}" ${checked ? 'checked' : ''} style="accent-color:#ff6e00" onchange="onFilterLibToggle(this)">
+      <span>${esc(lib)}</span></label>`;
+  }).join('') || '<div style="padding:10px;color:#bbb;font-size:12px">暂无过滤词库</div>';
+  updateFilterLibDisplay(pf);
+}
+function updateFilterLibDisplay(pf) {
+  const el = $(pf + 'FilterLibDisplay');
+  if (!el) return;
+  const enabled = filterLibs.filter(l => !disabledFilterLibs.includes(l));
+  el.textContent = !filterLibs.length ? '无' : (enabled.length === filterLibs.length ? '全部' : (enabled.length ? `已选 ${enabled.length}/${filterLibs.length}` : '无（不过滤）'));
+}
+async function onFilterLibToggle(cb) {
+  const lib = cb.value;
+  const enabled = cb.checked;
+  try {
+    const r = await API('filter:libs:toggle', { library: lib, enabled });
+    disabledFilterLibs = r.disabled || [];
+    // 同步两个面板的复选框与显示文本
+  for (const pfx of ['wf', 'kf']) {
+      const opts = $(pfx + 'FilterLibOpts');
+      if (opts) opts.querySelectorAll('input').forEach(inp => { if (inp.value === lib) inp.checked = enabled; });
+      updateFilterLibDisplay(pfx);
+    }
+    if (r.transferred) toast(`「${lib}」${enabled ? '加入' : '取消'}过滤，${r.transferred} 条已入库词被转移`);
+    else toast(`「${lib}」已${enabled ? '加入' : '取消'}过滤`);
+    loadStaging(1); loadKeywords(1); loadStats();
+  } catch (e) { toast('操作失败: ' + e.message); cb.checked = !enabled; }
 }
 function renderMetricOpts(pf) {
   const active = getActiveMetrics(pf);
@@ -1784,7 +1904,153 @@ async function loadStats() {
     $('hStatStg').textContent = fmtNum(r.staging);
     $('hStatBrand').textContent = fmtNum(r.brand_words);
     $('hStatFilter').textContent = fmtNum(r.filter_words);
+    // P6: 被过滤词计数入口
+    const exItem = $('kExcludedItem'), exCnt = $('kExcludedCount');
+    if (exItem && exCnt) { exCnt.textContent = fmtNum(r.excluded_keywords || 0); exItem.style.display = (r.excluded_keywords > 0) ? '' : 'none'; }
   } catch (e) {}
+}
+/* ===== P6: 被过滤词表（已入库词命中过滤词转移至此，手动恢复/删除） ===== */
+let exKwPage = 1;
+let exKwSearchTimer = null;
+function debounceExKwSearch() { clearTimeout(exKwSearchTimer); exKwSearchTimer = setTimeout(() => { exKwPage = 1; loadExcludedKw(); }, 300); }
+function openExcludedKw() { $('excludedKwMask').classList.add('show'); exKwPage = 1; loadExcludedKw(); }
+function closeExcludedKw() { $('excludedKwMask').classList.remove('show'); }
+async function loadExcludedKw() {
+  try {
+    const r = await API('excluded:list', { page: exKwPage, limit: 100, keyword: $('exKwSearch').value.trim() });
+    $('exKwTotalHead').textContent = `共 ${r.total} 条`;
+    $('exKwBody').innerHTML = r.rows.map(row => `<tr>
+      <td><input type="checkbox" class="exkw-check" value="${row.id}" style="accent-color:#ff6e00" onchange="updateExKwSelInfo()"></td>
+      <td>${esc(row.keyword)}</td>
+      <td>${esc(row.library || '')}</td>
+      <td>${esc(row.category || '')}</td>
+      <td style="font-size:11px;color:#999">${esc(row.exclude_reason || '')}</td>
+      <td style="font-size:11px;color:#bbb">${esc(row.excluded_at || '')}</td>
+    </tr>`).join('');
+    $('exKwEmpty').style.display = r.rows.length ? 'none' : '';
+    renderExKwPager(r.total, r.page, r.pageSize);
+    updateExKwSelInfo();
+  } catch (e) { toast('加载被过滤词失败: ' + e.message); }
+}
+function renderExKwPager(total, page, pageSize) {
+  const pages = Math.ceil(total / pageSize) || 1;
+  const el = $('exKwPager');
+  if (pages <= 1) { el.innerHTML = ''; return; }
+  let html = '';
+  if (page > 1) html += `<button class="btn btn-outline btn-sm" onclick="exKwPage=1;loadExcludedKw()">首页</button><button class="btn btn-outline btn-sm" onclick="exKwPage=${page - 1};loadExcludedKw()">‹</button>`;
+  html += `<span style="font-size:12px;color:#888">${page}/${pages}</span>`;
+  if (page < pages) html += `<button class="btn btn-outline btn-sm" onclick="exKwPage=${page + 1};loadExcludedKw()">›</button><button class="btn btn-outline btn-sm" onclick="exKwPage=${pages};loadExcludedKw()">末页</button>`;
+  el.innerHTML = html;
+}
+function getSelectedExKwIds() { return [...document.querySelectorAll('.exkw-check:checked')].map(c => +c.value); }
+function updateExKwSelInfo() {
+  const n = document.querySelectorAll('.exkw-check:checked').length;
+  $('exKwSelInfo').textContent = n ? `已选 ${n} 条` : '';
+}
+function selectAllExKw(btn) {
+  const checks = document.querySelectorAll('.exkw-check');
+  const allChecked = checks.length && [...checks].every(c => c.checked);
+  checks.forEach(c => c.checked = !allChecked);
+  if (btn) btn.textContent = allChecked ? '全选' : '取消全选';
+  updateExKwSelInfo();
+}
+function invertExKw() { document.querySelectorAll('.exkw-check').forEach(c => c.checked = !c.checked); updateExKwSelInfo(); }
+async function restoreExKw() {
+  const ids = getSelectedExKwIds();
+  if (!ids.length) { toast('请先勾选要恢复的词'); return; }
+  if (!confirm(`确定将选中的 ${ids.length} 条词恢复到已入库列表？\n恢复后的词将豁免过滤词排除（不再被自动转移）`)) return;
+  try {
+    const r = await API('excluded:restore', { ids });
+    toast(`已恢复 ${r.restored} 条${r.skipped ? `，${r.skipped} 条已存在于已入库列表（已从被过滤词表移除）` : ''}`);
+    loadExcludedKw(); loadKeywords(kwPage); loadStats();
+  } catch (e) { toast('恢复失败: ' + e.message); }
+}
+async function deleteExKw() {
+  const ids = getSelectedExKwIds();
+  if (!ids.length) { toast('请先勾选要删除的词'); return; }
+  if (!confirm(`确定永久删除选中的 ${ids.length} 条词？此操作不可恢复。`)) return;
+  try {
+    await API('excluded:delete', { ids });
+    toast(`已删除 ${ids.length} 条`);
+    loadExcludedKw(); loadStats();
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+/* ===== P6: 过滤词导入（.csv/.xlsx/.xls/.txt → 当前词库+类目） ===== */
+let fiPendingFiles = null, fiPreviewData = null;
+function pickFilterImportFile() {
+  if (!curFilterCat) { toast('请先在左侧选择要导入到的类目'); return; }
+  $('filterImportInput').value = '';
+  $('filterImportInput').click();
+}
+async function handleFilterImportFiles(files) {
+  if (!files || !files.length) return;
+  const fileData = [];
+  for (const f of files) {
+    try {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'xlsx' || ext === 'xls') {
+        const buf = new Uint8Array(await f.arrayBuffer());
+        let binary = '';
+        const CHUNK = 8192;
+        for (let i = 0; i < buf.length; i += CHUNK) binary += String.fromCharCode.apply(null, buf.subarray(i, i + CHUNK));
+        fileData.push({ filename: f.name, excel: btoa(binary) });
+      } else {
+        fileData.push({ filename: f.name, content: await readFileSmart(f) });
+      }
+    } catch { toast(`读取 ${f.name} 失败`); }
+  }
+  if (!fileData.length) return;
+  try {
+    const r = await API('filter:importPreview', { files: fileData });
+    fiPendingFiles = fileData;
+    fiPreviewData = r;
+    showFilterImportWizard();
+  } catch (e) { toast('解析文件失败: ' + e.message); }
+}
+function showFilterImportWizard() {
+  $('fiTarget').textContent = `${curFilterLibrary} · ${curFilterCat}`;
+  $('fiFiles').innerHTML = fiPreviewData.files.map((f, i) => {
+    if (!f.rowCount) return `<div style="padding:8px;border:1px solid #fdd;border-radius:6px;margin-bottom:6px;font-size:12px;color:#f66">📄 ${esc(f.filename)}：未解析到有效数据</div>`;
+    if (f.singleCol) {
+      const preview = f.sample.slice(0, 3).map(s => esc(String(Object.values(s)[0] || ''))).join('、');
+      return `<div style="padding:8px;border:1px solid #eee;border-radius:6px;margin-bottom:6px;font-size:12px">
+        <div>📄 ${esc(f.filename)}（${f.rowCount} 行）</div>
+        <div style="color:#888;margin-top:2px">单列文件，每行作为一个过滤词导入</div>
+        <div style="color:#bbb;margin-top:2px;font-size:11px">预览：${preview}${f.sample.length > 3 ? '…' : ''}</div>
+      </div>`;
+    }
+    const defCol = f.headers.find(h => /词|关键|word|keyword/i.test(h)) || f.headers[0];
+    return `<div style="padding:8px;border:1px solid #eee;border-radius:6px;margin-bottom:6px;font-size:12px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>📄 ${esc(f.filename)}（${f.rowCount} 行）</span>
+        <span style="color:#888">取列：</span>
+        <select id="fiColSel_${i}" style="padding:3px 6px;border:1px solid #ddd;border-radius:4px;font-size:12px">
+          ${f.headers.map(h => `<option value="${esc(h)}" ${h === defCol ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+        </select>
+      </div>
+    </div>`;
+  }).join('');
+  $('filterImportMask').classList.add('show');
+}
+function cancelFilterImport() {
+  $('filterImportMask').classList.remove('show');
+  fiPendingFiles = null; fiPreviewData = null;
+}
+async function confirmFilterImport() {
+  if (!fiPendingFiles) return;
+  const columns = {};
+  fiPreviewData.files.forEach((f, i) => {
+    if (!f.singleCol && f.rowCount) {
+      const sel = $('fiColSel_' + i);
+      if (sel) columns[f.filename] = sel.value;
+    }
+  });
+  try {
+    const r = await API('filter:import', { files: fiPendingFiles, library: curFilterLibrary, category: curFilterCat, columns });
+    cancelFilterImport();
+    toast(`导入完成：新增 ${r.added} 条过滤词${r.duplicates ? `，跳过 ${r.duplicates} 条重复` : ''}${r.transferred ? `，${r.transferred} 条已入库词被转移` : ''}`);
+    loadFilterWords(); loadStats(); loadStaging(1); loadKeywords(1);
+  } catch (e) { toast('导入失败: ' + e.message); }
 }
 /* ===== 已入库关键词 ===== */
 let kwPage = 1, kwSort = { col: null, dir: 'asc' };
@@ -1924,7 +2190,7 @@ async function confirmPromoteLib() {
     let r;
     if (promoteMode === 'all') r = await API('keywords:promote', { library, category });
     else r = await API('staging:promoteIds', { ids: promoteIds, library, category });
-    toast(`入库「${library}${category ? '·' + category : ''}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在`);
+    toast(`入库「${library}${category ? '·' + category : ''}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在${r.transferred ? `，${r.transferred} 条被过滤词转移` : ''}`);
     loadStats(); loadStaging(workPage || 1);
     refreshKwLibraries();
   } catch (e) { toast('入库失败: ' + e.message); }
@@ -1975,6 +2241,11 @@ async function deleteKeywords() {
   await API('keywords:delete', { ids });
   toast(`已删除 ${ids.length} 条`);
   loadStats(); loadKeywords(kwPage);
+}
+// P6: 智能导出：有选中→导出选中，无选中→导出当前词库/类目+筛选条件下的全部
+function exportKeywordsSmart() {
+  const ids = getSelectedKwIds();
+  openModelPick('keywords', ids && ids.length ? ids : null);
 }
 async function exportCSV(modelId, ids) {
   const params = {};
@@ -2217,6 +2488,8 @@ async function refreshFilterLibraries() {
     filterLibs = r.libraries || ['通用词库'];
     renderFilterLibSubMenus(r.counts || {});
   } catch (e) { renderFilterLibSubMenus({}); }
+  // P6: 同步刷新筛选面板的过滤词库多选选项与显示（新库默认勾选）
+  for (const pfx of ['wf', 'kf']) renderFilterLibOptions(pfx);
 }
 function renderFilterLibSubMenus(counts) {
   const container = $('filterLibSubMenus');
@@ -2814,6 +3087,8 @@ async function restoreDB() {
 /* ===== 表头模板管理 ===== */
 const STD_FIELDS = [
   { field: 'keyword', title: '关键词' },
+  { field: 'library', title: '词库' },
+  { field: 'category', title: '类目' },
   { field: 'competition', title: '竞争指数' },
   { field: 'search_index', title: '月均搜索指数' },
   { field: 'bid', title: '市场出价' },
@@ -3193,7 +3468,7 @@ refreshKwLibraries().then(() => {
     if (lastTab && lastTab !== 'work' && $('tab-' + lastTab)) switchTab(lastTab);
   } catch {}
 });
-refreshFilterLibraries();
+refreshDisabledFilterLibs().then(() => refreshFilterLibraries()); // P6: 先加载未勾选词库设置再渲染多选选项
 loadHeaders();
 
 /* ===== 快捷键 ===== */
