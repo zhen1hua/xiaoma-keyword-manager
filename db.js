@@ -894,7 +894,7 @@ async function handleAPI(action, p = {}) {
       for (const f of files) {
         const parsed = parseFile(f);
         if (!parsed) continue;
-        fileInfos.push({ filename: f.filename || f.fileName || 'unknown', headers: parsed.headers, rowCount: parsed.rows.length });
+        fileInfos.push({ filename: f.filename || f.fileName || 'unknown', headers: parsed.headers, rowCount: parsed.rows.length, sampleRows: parsed.rows.slice(0, 5) });
         for (const h of parsed.headers) { if (!headerSet.has(h)) { headerSet.add(h); allHeaders.push(h); } }
       }
       if (!fileInfos.length) throw new Error('没有可解析的文件');

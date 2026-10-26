@@ -628,6 +628,12 @@ tbody tr:hover { background:#fffaf5; }
         </div>
       </div>
       <div id="wizFiles" style="font-size:12px;color:#888;line-height:1.8;margin-bottom:10px;padding:8px 10px;background:#f8f9fa;border-radius:4px"></div>
+      <div style="margin-bottom:10px">
+        <div style="font-size:12px;color:var(--primary);cursor:pointer;user-select:none;font-weight:600" onclick="toggleWizPreview()">
+          <span id="wizPreviewArrow" style="display:inline-block;transition:transform .2s">▸</span> 预览数据（前5行，点击展开/收起）
+        </div>
+        <div id="wizPreviewBox" style="display:none;margin-top:6px;border:1px solid #eee;border-radius:4px;max-height:220px;overflow:auto"></div>
+      </div>
       <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px">列映射</label>
       <div style="font-size:12px;color:#888;margin-bottom:8px">左侧为<b>文件中的列名</b>，右侧下拉选择对应的<b>软件内字段</b>。未映射的列将被忽略，「关键词」列必须映射。</div>
       <div id="wizMappingRows" style="max-height:320px;overflow-y:auto;border:1px solid #eee;border-radius:4px"></div>
@@ -3536,7 +3542,39 @@ function showImportWizard() {
     <span style="flex:1;max-width:220px">软件内字段</span>
   </div>`;
   $('wizMappingRows').innerHTML = headRow + r.headers.map(h => buildWizMapRow(h, r.matches[h], r.fields, lastMap[h])).join('');
+  // 数据预览（前5行）
+  const pvBox = $('wizPreviewBox');
+  if (pvBox) {
+    pvBox.innerHTML = r.files.map(f => {
+      const rows = f.sampleRows || [];
+      const cols = f.headers || [];
+      let html = r.files.length > 1 ? `<div style="font-size:11px;color:#888;padding:4px 8px;background:#f8f9fa;border-bottom:1px solid #eee">📄 ${esc(f.filename)}</div>` : '';
+      if (!rows.length) { html += '<div style="padding:10px;font-size:12px;color:#ccc">无数据</div>'; }
+      else {
+        html += '<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr>' +
+          cols.map(c => `<th style="padding:4px 8px;background:#f5f5f5;border-bottom:1px solid #eee;text-align:left;white-space:nowrap;position:sticky;top:0">${esc(c)}</th>`).join('') +
+          '</tr></thead><tbody>' +
+          rows.map(row => '<tr>' + cols.map(c => {
+            const raw = row[c] != null ? String(row[c]) : '';
+            const v = raw.length > 40 ? raw.slice(0, 40) + '…' : raw;
+            return `<td style="padding:4px 8px;border-bottom:1px solid #f5f5f5;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis" title="${esc(raw)}">${esc(v)}</td>`;
+          }).join('') + '</tr>').join('') +
+          '</tbody></table>';
+      }
+      return html;
+    }).join('<div style="height:6px"></div>');
+    pvBox.style.display = 'none';
+    const arr = $('wizPreviewArrow'); if (arr) arr.textContent = '▸';
+  }
   $('importWizardMask').classList.add('show');
+}
+function toggleWizPreview() {
+  const box = $('wizPreviewBox');
+  const arrow = $('wizPreviewArrow');
+  if (!box) return;
+  const expanded = box.style.display !== 'none';
+  box.style.display = expanded ? 'none' : '';
+  if (arrow) arrow.textContent = expanded ? '▸' : '▾';
 }
 
 function buildWizMapRow(header, match, fields, lastField) {
