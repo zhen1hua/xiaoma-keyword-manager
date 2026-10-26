@@ -1,4 +1,4 @@
-// 清理迁移测试残留：测试关键词 + 测试词库
+// 清理迁移测试残留：kw类目 + 测试关键词
 const http = require('http');
 function getPageWsUrl() {
   return new Promise((resolve, reject) => {
@@ -21,13 +21,13 @@ function getPageWsUrl() {
   const evalJs = async (e) => { const r = await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); return r.result?.result?.value; };
   ws.onopen = () => setTimeout(async () => {
     // 删除测试关键词
-    const kw = await evalJs(`window.electronAPI.invoke("keywords:list", ${JSON.stringify({ keyword: 'movetest关键词C', limit: 50 })})`);
+    const kw = await evalJs(`window.electronAPI.invoke("keywords:list", ${JSON.stringify({ keyword: 'movetest关键词D', limit: 50 })})`);
     const ids = (kw.rows || []).map(r => r.id);
     if (ids.length) await evalJs(`window.electronAPI.invoke("keywords:delete", ${JSON.stringify({ ids })})`);
     console.log('删除测试关键词:', ids.length, '条');
-    // 删除测试词库
-    for (const l of ['movetest源库2', 'movetest目标库2']) {
-      try { const r = await evalJs(`window.electronAPI.invoke("library:delete", ${JSON.stringify({ name: l })})`); console.log('删除词库', l, ':', JSON.stringify(r)); } catch (e) { console.log('删除词库', l, '失败:', e.message); }
+    // 删除测试kw类目
+    for (const c of ['movetestKW1', 'movetestKW2']) {
+      try { await evalJs(`window.electronAPI.invoke("library:cat:delete", ${JSON.stringify({ library: '通用库', name: c })})`); console.log('删除类目', c, '成功'); } catch (e) { console.log('删除类目', c, ':', e.message); }
     }
     process.exit(0);
   }, 1000);

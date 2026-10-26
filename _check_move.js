@@ -1,4 +1,4 @@
-// 整库迁移端到端验证：filter:move/keywords:move 整库对倒 + 前端弹窗 + 0异常
+// 类目级迁移端到端验证：同库类目间/跨库/整库 + 类目必填 + 中文名显示 + 入库强制类目 + 0异常
 const http = require('http');
 function getPageWsUrl() {
   return new Promise((resolve, reject) => {
@@ -31,102 +31,137 @@ function getPageWsUrl() {
 
   async function run() {
     const results = []; const check = (n, c) => results.push(`${c ? '✓' : '✗'} ${n}`);
-    const T1 = 'movetest过滤词A', T2 = 'movetest过滤词B', T3 = 'movetest关键词C';
-    const SRC1 = 'movetest源库1', DST1 = 'movetest目标库1';
-    const SRC2 = 'movetest源库2', DST2 = 'movetest目标库2';
+    const T1 = 'movetest词A', T2 = 'movetest词B', T3 = 'movetest词C', T4 = 'movetest关键词D';
+    const LIB = '通用词库', LIB2 = '行业词库';
     try {
-      // 0. 确保测试库存在（已存在则忽略）
-      for (const l of [SRC1, DST1, SRC2, DST2]) { try { await api('filter:library:add', { name: l }); } catch {} }
-      try { await api('library:add', { name: SRC2 }); } catch {}
-      try { await api('library:add', { name: DST2 }); } catch {}
-      // 清空测试库旧数据
-      for (const l of [SRC1, DST1]) {
-        const lr = await api('filter:list', { library: l, pageSize: 50000 });
+      // 清理旧测试数据
+      for (const cat of ['movetestX', 'movetestY', 'movetestZ']) {
+        const lr = await api('filter:list', { library: LIB, category: cat, pageSize: 500 });
         if (lr.rows.length) await api('filter:delete', { ids: lr.rows.map(r => r.id) });
       }
+      // 清理旧测试关键词
+      const oldKw = await api('keywords:list', { keyword: T4, limit: 50 });
+      if (oldKw.rows.length) await api('keywords:delete', { ids: oldKw.rows.map(r => r.id) });
+      // 1. 源库加词到两个类目
+      await api('filter:add', { words: T1 + ',' + T2, library: LIB, category: 'movetestX' });
+      await api('filter:add', { words: T3, library: LIB, category: 'movetestY' });
+      const lx = await api('filter:list', { library: LIB, category: 'movetestX', pageSize: 500 });
+      check('源类目movetestX有2词', lx.rows.length === 2);
 
-      // 1. 源库1加2个过滤词（不同类目）
-      await api('filter:add', { words: T1, library: SRC1, category: 'movetest类目X' });
-      await api('filter:add', { words: T2, library: SRC1, category: 'movetest类目Y' });
-      const l1 = await api('filter:list', { library: SRC1, pageSize: 50000 });
-      check('源库1有2条过滤词', l1.rows.length === 2);
-      // 2. 整库迁移到目标库1，指定类目
-      const mv = await api('filter:move', { fromLibrary: SRC1, library: DST1, category: 'movetest统一类目' });
-      check('filter:move 指定类目迁移成功', mv && mv.ok && mv.moved === 2);
-      const l2 = await api('filter:list', { library: DST1, pageSize: 50000 });
-      check('目标库1有2条且类目统一', l2.rows.length === 2 && l2.rows.every(r => r.category === 'movetest统一类目'));
-      const l3 = await api('filter:list', { library: SRC1, pageSize: 50000 });
-      check('源库1已清空', l3.rows.length === 0);
+      // 2. 同库类目间迁移：movetestX → movetestY（核心需求）
+      const mv1 = await api('filter:move', { fromLibrary: LIB, fromCategory: 'movetestX', library: LIB, category: 'movetestY' });
+      check('同库类目间迁移成功', mv1 && mv1.ok && mv1.moved === 2);
+      const ly = await api('filter:list', { library: LIB, category: 'movetestY', pageSize: 500 });
+      check('目标类目movetestY有3词', ly.rows.length === 3);
+      const lx2 = await api('filter:list', { library: LIB, category: 'movetestX', pageSize: 500 });
+      check('源类目movetestX已清空', lx2.rows.length === 0);
 
-      // 3. 保留原类目迁移：目标库1 → 源库1（不指定category）
-      const mv2 = await api('filter:move', { fromLibrary: DST1, library: SRC1 });
-      check('filter:move 保留原类目迁移成功', mv2 && mv2.ok && mv2.moved === 2);
-      const l4 = await api('filter:list', { library: SRC1, pageSize: 50000 });
-      check('保留原类目：类目保持不变', l4.rows.length === 2 && l4.rows.some(r => r.category === 'movetest统一类目'));
+      // 3. 跨库迁移：movetestY → 行业词库·movetestZ
+      const mv2 = await api('filter:move', { fromLibrary: LIB, fromCategory: 'movetestY', library: LIB2, category: 'movetestZ' });
+      check('跨库迁移成功', mv2 && mv2.ok && mv2.moved === 3);
+      const lz = await api('filter:list', { library: LIB2, category: 'movetestZ', pageSize: 500 });
+      check('行业词库movetestZ有3词', lz.rows.length === 3);
 
-      // 4. 边界：同库无类目报错
-      const mvErr = await api('filter:move', { fromLibrary: SRC1, library: SRC1 });
-      check('同库无类目返回error', mvErr && mvErr.ok === false);
-      // 5. 边界：缺源库
-      const mvErr2 = await api('filter:move', { library: DST1 });
-      check('缺源库返回error', mvErr2 && mvErr2.ok === false);
+      // 4. 整库迁移：行业词库movetestZ → 通用词库movetestX（fromCategory空=整库）
+      const mv3 = await api('filter:move', { fromLibrary: LIB2, fromCategory: 'movetestZ', library: LIB, category: 'movetestX' });
+      check('迁回movetestX成功', mv3 && mv3.ok && mv3.moved === 3);
 
-      // 6. 已入库关键词整库迁移
-      await api('import', { files: [{ filename: 't.csv', content: '关键词\n' + T3 }] });
-      await api('keywords:promote', { library: SRC2, category: 'movetestKW类目' });
-      const kw1 = await api('keywords:list', { library: SRC2, limit: 10 });
-      check('源库2有测试关键词', kw1.rows.some(r => r.keyword === T3));
-      const kmv = await api('keywords:move', { fromLibrary: SRC2, library: DST2, category: 'movetestKW新类目' });
-      check('keywords:move 整库迁移成功', kmv && kmv.ok && kmv.moved >= 1);
-      const kw2 = await api('keywords:list', { library: DST2, limit: 10 });
-      check('关键词已到目标库2', kw2.rows.some(r => r.keyword === T3 && r.category === 'movetestKW新类目'));
-      const kw3 = await api('keywords:list', { library: SRC2, limit: 10 });
-      check('源库2已无该关键词', !kw3.rows.some(r => r.keyword === T3));
+      // 5. 目标类目必填校验
+      const mvErr = await api('filter:move', { fromLibrary: LIB, fromCategory: 'movetestX', library: LIB2 });
+      check('目标类目为空返回error', mvErr && mvErr.ok === false);
+      // 6. 同库同类目报错
+      const mvErr2 = await api('filter:move', { fromLibrary: LIB, fromCategory: 'movetestX', library: LIB, category: 'movetestX' });
+      check('同库同类目返回error', mvErr2 && mvErr2.ok === false);
 
-      // 7. 前端弹窗：过滤词库迁移弹窗
+      // 7. keywords 同库类目间迁移
+      await api('import', { files: [{ filename: 't.csv', content: '关键词\n' + T4 }] });
+      // 入库空类目应报错
+      const promErr = await evalJs(`(async () => { try { await window.electronAPI.invoke("keywords:promote", ${JSON.stringify({ library: '通用库', category: '' })}); return 'noerr'; } catch (e) { return e.message; } })()`);
+      check('keywords:promote 空类目报错', promErr !== 'noerr' && /类目/.test(promErr));
+      // 正常入库
+      await api('keywords:promote', { library: '通用库', category: 'movetestKW1' });
+      const kw1 = await api('keywords:list', { keyword: T4, limit: 10 });
+      const kwId = kw1.rows[0]?.id;
+      check('关键词已入库到movetestKW1', kwId != null && kw1.rows[0]?.category === 'movetestKW1');
+      // 同库类目迁移
+      const kmv = await api('keywords:move', { fromLibrary: '通用库', fromCategory: 'movetestKW1', library: '通用库', category: 'movetestKW2' });
+      check('keywords 同库类目间迁移成功', kmv && kmv.ok && kmv.moved >= 1);
+      const kw2 = await api('keywords:list', { keyword: T4, limit: 10 });
+      check('关键词类目已变为movetestKW2', kw2.rows[0]?.category === 'movetestKW2');
+      // 空目标类目报错
+      const kmvErr = await evalJs(`(async () => { try { await window.electronAPI.invoke("keywords:move", ${JSON.stringify({ fromLibrary: '通用库', fromCategory: 'movetestKW2', library: '通用库' })}); return 'noerr'; } catch (e) { return e.message; } })()`);
+      check('keywords:move 空类目报错', kmvErr !== 'noerr' && /类目/.test(kmvErr));
+
+      // 8. 前端迁移弹窗
       await evalJs(`switchTab('filter'); 1`);
+      await new Promise(r => setTimeout(r, 400));
+      // 选中一个类目
+      await evalJs(`curFilterCat = 'movetestX'; 1`);
       const dlg = await evalJs(`(async () => {
         showMoveDialog('filter');
         await new Promise(r => setTimeout(r, 800));
         const open = document.getElementById('moveDialogMask').classList.contains('show');
         const src = document.getElementById('moveSrcLib').textContent;
         const libOpts = [...document.getElementById('moveLibSel').options].map(o => o.value);
-        const catFirst = document.getElementById('moveCatSel').options[0]?.value;
-        const hasKeep = catFirst === '__keep__';
-        const srcNotInLibs = !libOpts.includes(src);
+        const hasSrcLib = libOpts.includes('通用词库');
+        const libSel = document.getElementById('moveLibSel').value;
+        const catOpts = [...document.getElementById('moveCatSel').options].map(o => ({v:o.value, t:o.textContent}));
+        const noSrcCat = !catOpts.some(o => o.v === 'movetestX');
+        const noEnglish = catOpts.filter(o => o.v).every(o => o.t === (CATS[o.v] || o.v));
+        const firstPrompt = catOpts[0]?.t === '请选择类目';
         cancelMoveDialog();
-        return open + '|' + src + '|' + srcNotInLibs + '|' + hasKeep;
+        return JSON.stringify({open, src, hasSrcLib, libSel, noSrcCat, noEnglish, firstPrompt});
       })()`);
-      const [dOpen, dSrc, dNoSrc, dKeep] = dlg.split('|');
-      check('弹窗打开且显示源库', dOpen === 'true' && !!dSrc);
-      check('目标库下拉不含源库', dNoSrc === 'true');
-      check('类目下拉首项为保留原类目', dKeep === 'true');
-      // 8. 无其他库时提示
-      const onlyLib = await evalJs(`(async () => {
-        const real = filterLibs; window._savedFilterLibs = real;
-        filterLibs = ['通用词库'];
-        curFilterLibrary = '通用词库';
-        showMoveDialog('filter');
-        const open = document.getElementById('moveDialogMask').classList.contains('show');
-        filterLibs = window._savedFilterLibs;
-        cancelMoveDialog();
-        return open;
-      })()`);
-      check('仅一个库时弹窗不打开', onlyLib === false);
+      const d = JSON.parse(dlg);
+      check('弹窗打开且源显示"库·类目"', d.open === true && d.src === '通用词库 · movetestX');
+      check('目标库下拉含源库(支持同库迁移)', d.hasSrcLib === true && d.libSel === '通用词库');
+      check('目标类目下拉排除源类目', d.noSrcCat === true);
+      check('目标类目显示中文名无英文字段', d.noEnglish === true);
+      check('目标类目首项为"请选择类目"(必填)', d.firstPrompt === true);
 
-      // 9. 按钮存在
-      const fBtn = await evalJs(`!!document.querySelector('[onclick="showMoveDialog(\\'filter\\')"]')`);
-      await evalJs(`switchTab('keywords'); 1`);
-      const kBtn = await evalJs(`!!document.querySelector('[onclick="showMoveDialog(\\'keywords\\')"]')`);
-      check('迁移本库按钮存在(过滤词库+已入库)', fBtn === true && kBtn === true);
+      // 9. 未选类目时源显示"全部类目"
+      await evalJs(`curFilterCat = null; 1`);
+      const dlg2 = await evalJs(`(async () => {
+        showMoveDialog('filter');
+        await new Promise(r => setTimeout(r, 500));
+        const src = document.getElementById('moveSrcLib').textContent;
+        cancelMoveDialog();
+        return src;
+      })()`);
+      check('未选类目时源显示"库·全部类目"', dlg2 === '通用词库 · 全部类目');
+
+      // 10. 入库弹窗强制类目
+      const prom = await evalJs(`(async () => {
+        showPromoteLib('all');
+        await new Promise(r => setTimeout(r, 300));
+        const firstCat = document.getElementById('promoteCatSel').options[0]?.textContent;
+        const hasNewInput = !!document.getElementById('promoteNewCatInput');
+        cancelPromoteLib();
+        return firstCat + '|' + hasNewInput;
+      })()`);
+      const [pFirst, pNewInput] = prom.split('|');
+      check('入库弹窗类目首项为"请选择类目"(无未分类)', pFirst === '请选择类目');
+      check('入库弹窗有新建类目输入框', pNewInput === 'true');
+
+      // 11. 已入库类目tab显示中文名（KW_CELL）
+      await evalJs(`switchTab('keywords'); loadKeywords(1); 1`);
+      await new Promise(r => setTimeout(r, 600));
+      const cellDisplay = await evalJs(`(() => {
+        const td = document.querySelector('#kwBody .tag-badge');
+        if (!td) return 'nocell';
+        const t = td.textContent;
+        return t === (CATS[t] || t) ? 'ok' : 'bad:' + t;
+      })()`);
+      check('已入库表格类目列显示中文名', cellDisplay === 'ok');
 
       // 清理
-      for (const l of [SRC1, DST1]) {
-        const lr = await api('filter:list', { library: l, pageSize: 50000 });
-        if (lr.rows.length) await api('filter:delete', { ids: lr.rows.map(r => r.id) });
+      for (const cat of ['movetestX', 'movetestY', 'movetestZ']) {
+        for (const lib of [LIB, LIB2]) {
+          const lr = await api('filter:list', { library: lib, category: cat, pageSize: 500 });
+          if (lr.rows.length) await api('filter:delete', { ids: lr.rows.map(r => r.id) });
+        }
       }
-      await api('filter:library:delete', { name: SRC1 });
-      await api('filter:library:delete', { name: DST1 });
+      await api('keywords:delete', { ids: [kwId] });
       results.push('✓ 测试数据已清理');
     } catch (e) {
       results.push('✗ 异常: ' + e.message);

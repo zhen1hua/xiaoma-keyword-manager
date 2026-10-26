@@ -6,4 +6,4 @@
 
 - [JS初始化崩溃排查方法](feedback_js_init_crash.md) — 遇到"多个功能同时失效"时优先检查初始化是否被运行时异常中断，用CDP远程调试捕获异常
 
-- [P6过滤词体系设计](project_p6_filter_system.md) — 过滤词转移/恢复/豁免、两级类目多选、AC自动机+Worker性能架构、隐形库修复的设计决策
+- [P6过滤词体系设计](project_p6_filter_system.md) — 过滤词转移/恢复/豁免、两级类目多选、AC自动机+Worker性能架构、隐形库修复、整库迁移的设计决策

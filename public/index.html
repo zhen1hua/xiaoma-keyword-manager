@@ -377,7 +377,7 @@ tbody tr:hover { background:#fffaf5; }
           <button class="btn btn-outline btn-sm" onclick="addKwCat()">新建类目</button>
           <button class="btn btn-outline btn-sm" onclick="exportKeywordsSmart()" title="有选中导出选中，无选中导出当前类目全部">导出</button>
           <button class="btn btn-danger btn-sm" onclick="deleteKeywords()">删除选中</button>
-          <button class="btn btn-outline btn-sm" onclick="showMoveDialog('keywords')" title="将当前词库的全部关键词迁移到其他词库">迁移本库</button>
+          <button class="btn btn-outline btn-sm" onclick="showMoveDialog('keywords')" title="将当前类目（未选类目=整库）的关键词迁移到其他词库/类目">迁移</button>
           <span style="flex:1"></span>
         </div>
         <div class="table-scroll">
@@ -409,7 +409,7 @@ tbody tr:hover { background:#fffaf5; }
         <button class="btn btn-outline btn-sm" onclick="selectAllWords('filter',this)">全选</button>
         <button class="btn btn-outline btn-sm" onclick="invertWords('filter')">反选</button>
         <button class="btn btn-danger btn-sm" onclick="delSelectedWords('filter')">删除选中</button>
-        <button class="btn btn-outline btn-sm" onclick="showMoveDialog('filter')" title="将当前词库的全部过滤词迁移到其他词库">迁移本库</button>
+        <button class="btn btn-outline btn-sm" onclick="showMoveDialog('filter')" title="将当前类目（未选类目=整库）的过滤词迁移到其他词库/类目">迁移</button>
         <button class="btn btn-outline btn-sm" onclick="exportWords('filter')">导出</button>
         <button class="btn btn-outline btn-sm" onclick="pickFilterImportFile()" title="从文件导入过滤词到当前类目">导入</button>
         <span class="wt-count" id="filterSelCount"></span>
@@ -675,10 +675,12 @@ tbody tr:hover { background:#fffaf5; }
   <div class="modal" style="width:380px">
     <div class="modal-head">选择入库词库 <span class="close" onclick="cancelPromoteLib()">✕</span></div>
     <div class="modal-body">
-      <div style="font-size:12px;color:#888;margin-bottom:10px">入库前必须选择目标词库：</div>
+      <div style="font-size:12px;color:#888;margin-bottom:10px">入库前必须选择目标词库和类目：</div>
       <select id="promoteLibSel" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px;margin-bottom:10px" onchange="onPromoteLibChange()"></select>
-      <div style="font-size:12px;color:#888;margin-bottom:6px">选择类目（可选，留空=未分类）：</div>
-      <select id="promoteCatSel" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px"></select>
+      <div style="font-size:12px;color:#888;margin-bottom:6px">目标类目：<span style="color:#f5222d">*</span></div>
+      <select id="promoteCatSel" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px;margin-bottom:10px"></select>
+      <div style="font-size:12px;color:#888;margin-bottom:6px">新建类目（可选，填写则使用新类目）：</div>
+      <input id="promoteNewCatInput" placeholder="目标词库下没有合适类目时可新建" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px">
     </div>
     <div class="modal-foot">
       <button class="btn btn-primary" onclick="confirmPromoteLib()">确认入库</button>
@@ -686,17 +688,17 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 </div>
-<!-- 通用迁移弹窗（整库对倒：过滤词库/已入库关键词跨库迁移） -->
+<!-- 通用迁移弹窗（类目级迁移：同库类目间/跨库） -->
 <div class="modal-mask" id="moveDialogMask">
   <div class="modal" style="width:400px">
-    <div class="modal-head"><span id="moveDialogTitle">迁移词库</span> <span class="close" onclick="cancelMoveDialog()">✕</span></div>
+    <div class="modal-head"><span id="moveDialogTitle">迁移</span> <span class="close" onclick="cancelMoveDialog()">✕</span></div>
     <div class="modal-body">
       <div style="font-size:12px;color:#888;margin-bottom:10px" id="moveDialogTip"></div>
-      <div style="font-size:12px;color:#888;margin-bottom:6px">源词库：</div>
+      <div style="font-size:12px;color:#888;margin-bottom:6px">源（词库 · 类目）：</div>
       <div id="moveSrcLib" style="width:100%;padding:8px;border:1px solid #eee;border-radius:4px;font-size:13px;margin-bottom:10px;background:#f9f9f9;font-weight:600"></div>
       <div style="font-size:12px;color:#888;margin-bottom:6px">目标词库：</div>
       <select id="moveLibSel" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px;margin-bottom:10px" onchange="onMoveLibChange()"></select>
-      <div style="font-size:12px;color:#888;margin-bottom:6px">目标类目：</div>
+      <div style="font-size:12px;color:#888;margin-bottom:6px">目标类目：<span style="color:#f5222d">*</span></div>
       <select id="moveCatSel" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px;margin-bottom:10px"></select>
       <div style="font-size:12px;color:#888;margin-bottom:6px">新建类目（可选，填写则使用新类目）：</div>
       <input id="moveNewCatInput" placeholder="留空则使用上方选择的类目" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;font-size:13px">
@@ -1762,7 +1764,7 @@ const WORK_CELL = {
 const KW_CELL = {
   keyword: r => `<td class="kw-cell">${esc(r.keyword)}</td>`,
   library: r => `<td>${r.library ? `<span class="src-badge">${esc(r.library)}</span>` : '-'}</td>`,
-  category: r => `<td>${r.category ? `<span class="tag-badge">${esc(r.category)}</span>` : '<span style="color:#ccc">-</span>'}</td>`,
+  category: r => `<td>${r.category ? `<span class="tag-badge">${esc(catDisplay(r.category))}</span>` : '<span style="color:#ccc">-</span>'}</td>`,
   competition: r => `<td>${compCell(r.competition)}</td>`,
   search_index: r => `<td>${r.search_index != null ? r.search_index : '-'}</td>`,
   bid: r => `<td>${r.bid != null ? r.bid : '-'}</td>`,
@@ -1967,8 +1969,8 @@ async function loadExcludedKw() {
       <td><input type="checkbox" class="exkw-check" value="${row.id}" style="accent-color:#ff6e00" onchange="updateExKwSelInfo()"></td>
       <td>${esc(row.keyword)}</td>
       <td>${esc(row.library || '')}</td>
-      <td>${esc(row.category || '')}</td>
-      <td style="font-size:11px;color:#999">${esc(row.exclude_reason || '')}</td>
+      <td>${esc(catDisplay(row.category))}</td>
+      <td style="font-size:11px;color:#999">${row.exclude_reason ? formatExcludeReason(row.exclude_reason) : ''}</td>
       <td style="font-size:11px;color:#bbb">${esc(row.excluded_at || '')}</td>
     </tr>`).join('');
     $('exKwEmpty').style.display = r.rows.length ? 'none' : '';
@@ -2162,7 +2164,7 @@ function renderKwCatTabs() {
   if (!container) return;
   const cats = kwCatsCache[curKwLibrary] || [];
   let html = `<span class="cat-tab ${curKwCat === '' ? 'active' : ''}" onclick="switchKwCat('')">全部</span>`;
-  html += cats.map(c => `<span class="cat-tab ${curKwCat === c ? 'active' : ''}" onclick="switchKwCat('${esc(c)}')">${esc(c)}<span style="margin-left:4px;color:#ccc;font-size:11px" onclick="event.stopPropagation();delKwCat('${esc(c)}')" title="删除该类目">✕</span></span>`).join('');
+  html += cats.map(c => `<span class="cat-tab ${curKwCat === c ? 'active' : ''}" onclick="switchKwCat('${esc(c)}')">${esc(catDisplay(c))}<span style="margin-left:4px;color:#ccc;font-size:11px" onclick="event.stopPropagation();delKwCat('${esc(c)}')" title="删除该类目">✕</span></span>`).join('');
   container.innerHTML = html;
 }
 function switchKwCat(cat) {
@@ -2201,43 +2203,56 @@ function showPromoteLib(mode, ids) {
   promoteIds = ids || null;
   const sel = $('promoteLibSel');
   sel.innerHTML = kwLibraries.map(lib => `<option value="${esc(lib)}">${esc(lib)}</option>`).join('');
+  $('promoteNewCatInput').value = '';
   onPromoteLibChange();
   $('promoteLibMask').classList.add('show');
 }
 function onPromoteLibChange() {
   const lib = $('promoteLibSel').value;
   const cats = kwCatsCache[lib] || [];
-  $('promoteCatSel').innerHTML = '<option value="">未分类</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('promoteCatSel').innerHTML = '<option value="">请选择类目</option>' + cats.map(c => `<option value="${esc(c)}">${esc(catDisplay(c))}</option>`).join('');
 }
 function cancelPromoteLib() { $('promoteLibMask').classList.remove('show'); }
 async function confirmPromoteLib() {
   const library = $('promoteLibSel').value;
   if (!library) { toast('请选择词库'); return; }
-  const category = $('promoteCatSel').value;
+  let category = ($('promoteNewCatInput').value || '').trim();
+  if (!category) category = $('promoteCatSel').value || '';
+  if (!category) { toast('关键词必须放在类目下，请选择或新建类目'); return; }
+  // 新类目先注册
+  if (!(kwCatsCache[library] || []).includes(category)) {
+    try {
+      const r = await API('library:cat:add', { library, name: category });
+      kwCatsCache[library] = r.categories || [];
+    } catch (e) { /* 类目已存在等 */ }
+  }
   $('promoteLibMask').classList.remove('show');
   try {
     let r;
     if (promoteMode === 'all') r = await API('keywords:promote', { library, category });
     else r = await API('staging:promoteIds', { ids: promoteIds, library, category });
-    toast(`入库「${library}${category ? '·' + category : ''}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在${r.transferred ? `，${r.transferred} 条被过滤词转移` : ''}`);
+    toast(`入库「${library} · ${catDisplay(category)}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在${r.transferred ? `，${r.transferred} 条被过滤词转移` : ''}`);
     loadStats(); loadStaging(workPage || 1);
     refreshKwLibraries();
   } catch (e) { toast('入库失败: ' + e.message); }
 }
 
-// ===== 通用迁移弹窗（整库对倒：过滤词库/已入库关键词跨库迁移） =====
-let moveType = null;
+// ===== 通用迁移弹窗（类目级迁移：同库类目间/跨库，目标类目必填） =====
+let moveType = null, moveSrcLib = null, moveSrcCat = null;
 function showMoveDialog(type) {
   moveType = type;
   const isFilter = type === 'filter';
-  const srcLib = isFilter ? curFilterLibrary : curKwLibrary;
-  if (!srcLib) { toast('请先选择要迁移的词库'); return; }
-  const libs = (isFilter ? filterLibs : kwLibraries).filter(l => l !== srcLib);
-  if (!libs.length) { toast('没有其他词库可迁移，请先新增词库'); return; }
-  $('moveDialogTitle').textContent = isFilter ? '迁移过滤词库' : '迁移关键词库';
-  $('moveDialogTip').textContent = `将源词库「${srcLib}」的全部${isFilter ? '过滤词' : '关键词'}迁移到目标词库：`;
-  $('moveSrcLib').textContent = srcLib;
-  $('moveLibSel').innerHTML = libs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+  moveSrcLib = isFilter ? curFilterLibrary : curKwLibrary;
+  moveSrcCat = isFilter ? curFilterCat : curKwCat; // null/'' = 全部（整库）
+  if (!moveSrcLib) { toast('请先选择要迁移的词库'); return; }
+  const libs = isFilter ? filterLibs : kwLibraries;
+  if (!libs.length) { toast('没有可用词库'); return; }
+  const srcCatDisplay = moveSrcCat ? catDisplay(moveSrcCat) : '全部类目';
+  $('moveDialogTitle').textContent = isFilter ? '迁移过滤词' : '迁移关键词';
+  $('moveDialogTip').textContent = `将「${moveSrcLib} · ${srcCatDisplay}」的${isFilter ? '过滤词' : '关键词'}迁移到：`;
+  $('moveSrcLib').textContent = `${moveSrcLib} · ${srcCatDisplay}`;
+  // 目标库含源库（支持同库类目间迁移），默认选源库
+  $('moveLibSel').innerHTML = libs.map(l => `<option value="${esc(l)}" ${l === moveSrcLib ? 'selected' : ''}>${esc(l)}</option>`).join('');
   $('moveNewCatInput').value = '';
   onMoveLibChange();
   $('moveDialogMask').classList.add('show');
@@ -2254,32 +2269,36 @@ async function onMoveLibChange() {
     } else {
       cats = kwCatsCache[lib] || [];
     }
-    sel.innerHTML = '<option value="__keep__">保留原类目</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    // 过滤掉与源相同的项（同库时排除源类目）
+    const avail = cats.filter(c => !(lib === moveSrcLib && c === moveSrcCat));
+    sel.innerHTML = '<option value="">请选择类目</option>' + avail.map(c => `<option value="${esc(c)}">${esc(catDisplay(c))}</option>`).join('');
   } catch (e) {
-    sel.innerHTML = '<option value="__keep__">保留原类目</option>';
+    sel.innerHTML = '<option value="">请选择类目</option>';
   }
 }
 function cancelMoveDialog() { $('moveDialogMask').classList.remove('show'); }
 async function confirmMoveDialog() {
-  const srcLib = $('moveSrcLib').textContent;
   const library = $('moveLibSel').value;
   if (!library) { toast('请选择目标词库'); return; }
   let category = ($('moveNewCatInput').value || '').trim();
-  if (!category) {
-    const v = $('moveCatSel').value;
-    category = (v && v !== '__keep__') ? v : '';
-  }
+  if (!category) category = $('moveCatSel').value || '';
+  if (!category) { toast('必须选择或新建目标类目'); return; }
   const isFilter = moveType === 'filter';
-  if (!confirm(`确定将词库「${srcLib}」的全部${isFilter ? '过滤词' : '关键词'}迁移到「${library}${category ? '·' + category : '」'}吗？`)) return;
+  const srcCatDisplay = moveSrcCat ? catDisplay(moveSrcCat) : '全部类目';
+  const dstCatDisplay = catDisplay(category);
+  if (library === moveSrcLib && moveSrcCat === category) { toast('源类目与目标类目相同'); return; }
+  if (!confirm(`确定将「${moveSrcLib} · ${srcCatDisplay}」的${isFilter ? '过滤词' : '关键词'}迁移到「${library} · ${dstCatDisplay}」吗？`)) return;
   $('moveDialogMask').classList.remove('show');
   try {
+    const params = { fromLibrary: moveSrcLib, library, category };
+    if (moveSrcCat) params.fromCategory = moveSrcCat;
     if (isFilter) {
-      const r = await API('filter:move', { fromLibrary: srcLib, library, category });
-      toast(`已将 ${r.moved} 条过滤词迁移到「${library}${category ? '·' + category : ''}」`);
+      const r = await API('filter:move', params);
+      toast(`已将 ${r.moved} 条过滤词迁移到「${library} · ${dstCatDisplay}」`);
       loadStats(); loadFilters(); loadStaging(); refreshFilterLibraries();
     } else {
-      const r = await API('keywords:move', { fromLibrary: srcLib, library, category });
-      toast(`已将 ${r.moved} 条关键词迁移到「${library}${category ? '·' + category : ''}」`);
+      const r = await API('keywords:move', params);
+      toast(`已将 ${r.moved} 条关键词迁移到「${library} · ${dstCatDisplay}」`);
       refreshKwLibraries(); loadKeywords(1);
     }
   } catch (e) { toast('迁移失败: ' + e.message); }
@@ -2560,6 +2579,8 @@ async function runCompareLibs() {
 
 /* ===== 过滤词库（多库 + 类目统一管理）===== */
 const CATS = { info: '信息词', platform: '平台词', male: '男性词', kid: '儿童词', query: '疑问词', brand: '品牌词', custom: '自定义' };
+// 类目字段名→中文名映射（前端一律显示中文名）
+const catDisplay = c => (!c ? '' : (CATS[c] || c));
 let filterLibs = ['通用词库', '行业词库'];
 let curFilterLibrary = '通用词库';
 let curFilterCat = null;
