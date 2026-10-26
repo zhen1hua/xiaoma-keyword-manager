@@ -1474,7 +1474,9 @@ function handleAPI(action, p = {}) {
         name: r.name,
         c: db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE status = 1 AND bid >= ? AND bid < ?').get(r.min, r.max).c
       }));
-      return { compDist, searchDist, bidDist };
+      const libDist = db.prepare("SELECT library AS name, COUNT(*) AS c FROM keywords WHERE status = 1 GROUP BY library ORDER BY c DESC").all();
+      const catDist = db.prepare("SELECT category AS name, COUNT(*) AS c FROM keywords WHERE status = 1 AND category IS NOT NULL AND category != '' GROUP BY category ORDER BY c DESC LIMIT 20").all();
+      return { compDist, searchDist, bidDist, libDist, catDist };
     }
 
     default:

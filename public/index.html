@@ -19,6 +19,7 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .side-item:hover { background:#fff3e8; color:#ff6e00; }
 .side-item.active { background:#fff3e8; color:#ff6e00; border-left-color:#ff6e00; font-weight:600; }
 .side-group-title { padding:14px 20px 6px; font-size:12px; color:#aaa; font-weight:600; letter-spacing:1px; }
+.side-lib-overview { display:flex; justify-content:space-between; padding:4px 20px 6px; font-size:11px; color:#bbb; }
 .side-sub { padding:9px 20px 9px 36px; cursor:pointer; font-size:13px; color:#777; border-left:3px solid transparent; transition:.15s; user-select:none; }
 .side-sub:hover { background:#fff3e8; color:#ff6e00; }
 .side-sub.active { background:#fff3e8; color:#ff6e00; border-left-color:#ff6e00; font-weight:600; }
@@ -1696,7 +1697,9 @@ async function refreshKwLibraries() {
 function renderKwLibSubMenus(counts) {
   const container = $('kwLibSubMenus');
   if (!container) return;
-  let html = kwLibraries.map(lib =>
+  const totalKw = counts ? Object.values(counts).reduce((s, c) => s + (c || 0), 0) : 0;
+  let html = `<div class="side-lib-overview"><span>📚 ${kwLibraries.length} 个词库</span><span>${fmtNum(totalKw)} 词</span></div>`;
+  html += kwLibraries.map(lib =>
     `<div class="side-sub ${curKwLibrary === lib ? 'active' : ''}" onclick="switchKwLibrary('${esc(lib)}')">
       <span>${esc(lib)}</span>${counts && counts[lib] != null ? `<span style="font-size:11px;color:#bbb;margin-left:4px">${fmtNum(counts[lib])}</span>` : ''}
       ${lib !== '通用库' ? `<span class="del" style="float:right;font-size:11px;color:#ccc" onclick="event.stopPropagation();delKwLibrary('${esc(lib)}')" title="删除该库">✕</span>` : ''}
@@ -2390,18 +2393,21 @@ async function delBatch(id) {
 async function loadCharts() {
   let data;
   try { data = await API('stats:charts'); } catch (e) { $('chartsArea').innerHTML = '<div class="chart-empty">加载失败</div>'; return; }
-  const hasData = data.compDist.some(d => d.c > 0) || data.searchDist.some(d => d.c > 0) || data.bidDist.some(d => d.c > 0);
+  const hasData = data.compDist.some(d => d.c > 0) || data.searchDist.some(d => d.c > 0) || data.bidDist.some(d => d.c > 0) || (data.libDist && data.libDist.some(d => d.c > 0)) || (data.catDist && data.catDist.some(d => d.c > 0));
   if (!hasData) { $('chartsArea').innerHTML = '<div class="chart-empty">📦 暂无已入库关键词，先去工作台筛选入库吧</div>'; return; }
   const barChart = (title, items, color) => {
+    if (!items || !items.length) return '';
     const max = Math.max(...items.map(i => i.c), 1);
     return `<div class="chart-block"><h3>${title}</h3>${items.map(i => `
       <div class="bar-row">
         <span class="bar-label">${esc(i.name || '无')}</span>
         <div class="bar-track"><div class="bar-fill" style="width:${(i.c / max * 100).toFixed(1)}%;${color ? 'background:' + color : ''}"></div></div>
-        <span class="bar-val">${i.c}</span>
+        <span class="bar-val">${fmtNum(i.c)}</span>
       </div>`).join('')}</div>`;
   };
   $('chartsArea').innerHTML =
+    barChart('词库词数对比', data.libDist, 'linear-gradient(90deg,#69b7ff,#1890ff)') +
+    barChart('类目分布 (Top 20)', data.catDist, 'linear-gradient(90deg,#ffc53d,#fa8c16)') +
     barChart('竞争指数分布', data.compDist, 'linear-gradient(90deg,#ff7875,#f5222d)') +
     barChart('月搜索指数分布', data.searchDist, 'linear-gradient(90deg,#95de64,#52c41a)') +
     barChart('市场出价分布', data.bidDist, 'linear-gradient(90deg,#b37feb,#722ed1)');

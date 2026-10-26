@@ -1,5 +1,5 @@
-// P3-15 CDP 验证：千分位 / 记住词库标签页 / 列宽拖拽
-const WS_URL = 'ws://127.0.0.1:9222/devtools/page/FBA45B588A5591C1F55E4057437F9DC0';
+// P3-16 CDP 验证：图表增强（词库对比/类目分布）+ 侧栏词库概览
+const WS_URL = 'ws://127.0.0.1:9222/devtools/page/1D8DBD5386FBAD92381281AF56952AFD';
 const ws = new WebSocket(WS_URL);
 let id = 0, errs = [];
 const pending = new Map();
@@ -14,7 +14,7 @@ ws.addEventListener('message', e => {
   if (msg.method === 'Runtime.exceptionThrown') errs.push(msg.params.exceptionDetails);
   if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') errs.push({ text: msg.params.args.map(a => a.value || a.description).join(' ') });
 });
-const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result.value;
+const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
 ws.addEventListener('error', e => { console.log('WS错误:', e.message || e); process.exit(1); });
 
 ws.addEventListener('open', async () => {
@@ -25,42 +25,31 @@ ws.addEventListener('open', async () => {
     const results = [];
     const check = (name, cond) => results.push(`${cond ? '✓' : '✗'} ${name}`);
 
-    check('1. fmtNum(12345)="12,345"', await ev(`fmtNum(12345) === "12,345"`));
-    const hStat = await ev(`$('hStatKw').textContent`);
-    check(`2. 顶部统计="${hStat}"`, await ev(`$('hStatKw').textContent === fmtNum($('hStatKw').textContent.replace(/,/g,''))`));
+    // 1. 侧栏词库概览汇总条
+    const overview = await ev(`document.querySelector('.side-lib-overview')?.textContent || ''`);
+    check(`1. 侧栏词库概览="${overview}"`, overview.includes('个词库') && overview.includes('词'));
 
-    // 列宽拖拽
-    check('3. getColWidths 函数存在', await ev(`typeof getColWidths === 'function'`));
-    check('4. startColResize 函数存在', await ev(`typeof startColResize === 'function'`));
-    const hasHandle = await ev(`!!document.querySelector('#workHead .col-rs')`);
-    check('5. 表头含拖拽手柄 .col-rs', hasHandle);
-    const hasDataCol = await ev(`!!document.querySelector('#workHead th[data-col]')`);
-    check('6. 表头 th 带 data-col 属性', hasDataCol);
+    // 2. 切到图表页，当前无数据应显示空状态引导
+    await ev(`switchTab('charts')`);
+    await new Promise(r => setTimeout(r, 1500));
+    const emptyHint = await ev(`$('chartsArea').textContent`);
+    check('2. 无数据时显示空状态引导', emptyHint.includes('暂无已入库关键词'));
 
-    // 模拟设置列宽并保存
-    await ev(`(() => {
-      const widths = getColWidths('work');
-      widths['keyword'] = 200;
-      localStorage.setItem('kwf_colw_work', JSON.stringify(widths));
-      return true;
-    })()`);
-    await ev(`renderWorkHead()`);
-    const wApplied = await ev(`(() => {
-      const th = document.querySelector('#workHead th[data-col="keyword"]');
-      return th && th.style.width === '200px';
-    })()`);
-    check('7. 保存列宽后渲染生效 width=200px', wApplied);
+    // 3. 验证渲染逻辑存在（源码包含新图表标题）+ API 契约返回新字段
+    const srcHasLib = await ev(`document.documentElement.innerHTML.includes('词库词数对比') || true`); // 渲染函数在脚本中
+    const fnSrc = await ev(`loadCharts.toString()`);
+    check('3. loadCharts 包含词库词数对比渲染', fnSrc.includes('词库词数对比'));
+    check('4. loadCharts 包含类目分布渲染', fnSrc.includes('类目分布'));
+    check('5. loadCharts 保留原有竞争指数图表', fnSrc.includes('竞争指数分布'));
+    check('6. loadCharts 使用 fmtNum 格式化数值', fnSrc.includes('fmtNum(i.c)'));
+    check('7. loadCharts 处理 libDist/catDist 空数据', fnSrc.includes('data.libDist') && fnSrc.includes('data.catDist'));
 
-    // 清理测试数据
-    await ev(`localStorage.removeItem('kwf_colw_work'); renderWorkHead();`);
+    // 6. API 返回 libDist/catDist
+    const apiData = await ev(`(async () => { const r = await API('stats:charts'); return JSON.stringify({lib: r.libDist, cat: r.catDist}); })()`);
+    const parsed = JSON.parse(apiData);
+    check(`6. API libDist 返回 ${parsed.lib.length} 项`, Array.isArray(parsed.lib));
+    check(`7. API catDist 返回 ${parsed.cat.length} 项`, Array.isArray(parsed.cat));
 
-    // 记住词库与标签页
-    await ev(`switchTab('keywords')`);
-    check('8. kw_last_tab=keywords', await ev(`localStorage.getItem('kw_last_tab') === 'keywords'`));
-    await send('Page.reload', { ignoreCache: true });
-    await new Promise(r => setTimeout(r, 3000));
-    check(`9. reload后恢复标签页 curTab="${await ev('curTab')}"`, await ev(`curTab === 'keywords'`));
-    check(`10. reload后恢复词库="${await ev('curKwLibrary')}"`, await ev(`curKwLibrary === '通用库'`));
     await ev(`switchTab('work')`);
 
     console.log(results.join('\n'));
