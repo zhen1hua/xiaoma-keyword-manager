@@ -1,5 +1,5 @@
-// P3-16 CDP 验证：图表增强（词库对比/类目分布）+ 侧栏词库概览
-const WS_URL = 'ws://127.0.0.1:9222/devtools/page/1D8DBD5386FBAD92381281AF56952AFD';
+// P4-17 CDP 验证：效果数据回填
+const WS_URL = 'ws://127.0.0.1:9222/devtools/page/16D53CC23FCF54EE89086B5325B3691E';
 const ws = new WebSocket(WS_URL);
 let id = 0, errs = [];
 const pending = new Map();
@@ -25,30 +25,45 @@ ws.addEventListener('open', async () => {
     const results = [];
     const check = (name, cond) => results.push(`${cond ? '✓' : '✗'} ${name}`);
 
-    // 1. 侧栏词库概览汇总条
-    const overview = await ev(`document.querySelector('.side-lib-overview')?.textContent || ''`);
-    check(`1. 侧栏词库概览="${overview}"`, overview.includes('个词库') && overview.includes('词'));
+    // 1. 前端函数存在
+    check('1. handleEffectFiles 函数存在', await ev(`typeof handleEffectFiles === 'function'`));
+    check('2. loadEffect 函数存在', await ev(`typeof loadEffect === 'function'`));
 
-    // 2. 切到图表页，当前无数据应显示空状态引导
-    await ev(`switchTab('charts')`);
+    // 3. 侧栏含效果数据菜单
+    check('3. 侧栏含效果数据菜单', await ev(`!!document.querySelector('[data-tab="effect"]')`));
+
+    // 4. API 导入测试 CSV（模拟直通车报表）
+    const testCsv = '关键词,展现量,点击量,花费,成交笔数,成交金额,投入产出比\n测试效果词A,1000,50,25.5,3,150,5.88\n测试效果词B,500,20,10,1,30,3.00\n,,,0,0,0,0\n';
+    const imp = await ev(`API('effect:import', { files: [{ filename: 'test.csv', content: ${JSON.stringify(testCsv)} }] })`);
+    console.log('DEBUG import:', JSON.stringify(imp));
+    check(`4. 导入 total=${imp.total}`, imp.total === 2);
+    check(`5. 未匹配 unmatched=${imp.unmatched}`, imp.unmatched === 2);
+    check(`6. 空词跳过 skippedNoKw=${imp.skippedNoKw}`, imp.skippedNoKw === 1);
+
+    // 7. effect:list
+    const list = await ev(`API('effect:list', { page: 1, limit: 50 })`);
+    check(`7. 列表 total=${list.total}, rows=${list.rows.length}`, list.total === 2 && list.rows.length === 2);
+    const rowA = list.rows.find(r => r.keyword === '测试效果词A');
+    check(`8. 数据正确 imp=${rowA.impressions} clicks=${rowA.clicks} cost=${rowA.cost} roi=${rowA.roi}`, rowA.impressions === 1000 && rowA.clicks === 50 && rowA.cost === 25.5 && rowA.roi === 5.88);
+
+    // 9. effect:stats
+    const stats = await ev(`API('effect:stats')`);
+    console.log('DEBUG stats:', JSON.stringify(stats));
+    check(`9. 汇总 impressions=${stats.impressions} clicks=${stats.clicks}`, stats.impressions === 1500 && stats.clicks === 70);
+
+    // 10. 前端渲染效果标签页
+    await ev(`switchTab('effect')`);
     await new Promise(r => setTimeout(r, 1500));
-    const emptyHint = await ev(`$('chartsArea').textContent`);
-    check('2. 无数据时显示空状态引导', emptyHint.includes('暂无已入库关键词'));
+    const effBodyHtml = await ev(`$('effectBody').innerHTML`);
+    check('10. 前端表格渲染含测试词', effBodyHtml.includes('测试效果词A'));
+    const effStatsHtml = await ev(`$('effectStats').innerHTML`);
+    check('11. 汇总统计条渲染', effStatsHtml.includes('共') && effStatsHtml.includes('匹配'));
 
-    // 3. 验证渲染逻辑存在（源码包含新图表标题）+ API 契约返回新字段
-    const srcHasLib = await ev(`document.documentElement.innerHTML.includes('词库词数对比') || true`); // 渲染函数在脚本中
-    const fnSrc = await ev(`loadCharts.toString()`);
-    check('3. loadCharts 包含词库词数对比渲染', fnSrc.includes('词库词数对比'));
-    check('4. loadCharts 包含类目分布渲染', fnSrc.includes('类目分布'));
-    check('5. loadCharts 保留原有竞争指数图表', fnSrc.includes('竞争指数分布'));
-    check('6. loadCharts 使用 fmtNum 格式化数值', fnSrc.includes('fmtNum(i.c)'));
-    check('7. loadCharts 处理 libDist/catDist 空数据', fnSrc.includes('data.libDist') && fnSrc.includes('data.catDist'));
-
-    // 6. API 返回 libDist/catDist
-    const apiData = await ev(`(async () => { const r = await API('stats:charts'); return JSON.stringify({lib: r.libDist, cat: r.catDist}); })()`);
-    const parsed = JSON.parse(apiData);
-    check(`6. API libDist 返回 ${parsed.lib.length} 项`, Array.isArray(parsed.lib));
-    check(`7. API catDist 返回 ${parsed.cat.length} 项`, Array.isArray(parsed.cat));
+    // 12. 清空
+    const cleared = await ev(`API('effect:clear')`);
+    check('12. 清空效果数据', cleared.ok === true);
+    const afterClear = await ev(`API('effect:list', { page: 1 })`);
+    check(`13. 清空后 total=${afterClear.total}`, afterClear.total === 0);
 
     await ev(`switchTab('work')`);
 

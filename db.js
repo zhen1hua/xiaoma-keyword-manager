@@ -88,6 +88,21 @@ function init(dataDir) {
     CREATE VIRTUAL TABLE IF NOT EXISTS keywords_fts USING fts5(
       keyword, content='keywords', content_rowid='id', tokenize='trigram'
     );
+    CREATE TABLE IF NOT EXISTS effect_data (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      keyword_id INTEGER DEFAULT 0,
+      keyword TEXT NOT NULL,
+      keyword_lower TEXT NOT NULL UNIQUE,
+      impressions INTEGER DEFAULT 0,
+      clicks INTEGER DEFAULT 0,
+      cost REAL DEFAULT 0,
+      cpc REAL DEFAULT 0,
+      orders INTEGER DEFAULT 0,
+      gmv REAL DEFAULT 0,
+      roi REAL DEFAULT 0,
+      updated_at INTEGER DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_eff_kwid ON effect_data(keyword_id);
   `);
   // FTS5 同步触发器
   db.exec(`
@@ -1477,6 +1492,100 @@ function handleAPI(action, p = {}) {
       const libDist = db.prepare("SELECT library AS name, COUNT(*) AS c FROM keywords WHERE status = 1 GROUP BY library ORDER BY c DESC").all();
       const catDist = db.prepare("SELECT category AS name, COUNT(*) AS c FROM keywords WHERE status = 1 AND category IS NOT NULL AND category != '' GROUP BY category ORDER BY c DESC LIMIT 20").all();
       return { compDist, searchDist, bidDist, libDist, catDist };
+    }
+
+    // ===== 效果数据回填（直通车实际数据导入，按词匹配对比） =====
+    case 'effect:import': {
+      // 直通车报表常见列名 → 字段映射（支持多种写法）
+      const COL_MAP = [
+        { field: 'keyword', names: ['关键词', 'keyword', '词'] },
+        { field: 'impressions', names: ['展现量', '展现', 'impressions', 'impression'] },
+        { field: 'clicks', names: ['点击量', '点击次数', '点击', 'clicks', 'click'] },
+        { field: 'cost', names: ['花费', '总花费', '消耗', 'cost'] },
+        { field: 'cpc', names: ['平均点击花费', 'cpc', 'ppc'] },
+        { field: 'orders', names: ['成交笔数', '订单数', '成交订单', 'orders', 'order_count'] },
+        { field: 'gmv', names: ['成交金额', '销售额', 'gmv', 'sales'] },
+        { field: 'roi', names: ['投入产出比', 'roi', 'roas'] },
+      ];
+      const toNum = v => {
+        if (v == null) return 0;
+        const s = String(v).replace(/[,，¥$%]/g, '').trim();
+        const n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+      };
+      let total = 0, matched = 0, unmatched = 0, skippedNoKw = 0;
+      const files = p.files || [];
+      const getKwId = db.prepare('SELECT id FROM keywords WHERE keyword_lower = ?');
+      const upsert = db.prepare(`INSERT INTO effect_data(keyword_id, keyword, keyword_lower, impressions, clicks, cost, cpc, orders, gmv, roi, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+        ON CONFLICT(keyword_lower) DO UPDATE SET
+          keyword_id = excluded.keyword_id, impressions = excluded.impressions, clicks = excluded.clicks,
+          cost = excluded.cost, cpc = excluded.cpc, orders = excluded.orders, gmv = excluded.gmv, roi = excluded.roi, updated_at = unixepoch()`);
+      for (const f of files) {
+        const parsed = f.excel ? parseExcel(f.excel) : parseCSV(f.content || '');
+        if (!parsed) continue;
+        // 自动匹配列名
+        const colIdx = {};
+        for (const cm of COL_MAP) {
+          for (const h of parsed.headers) {
+            const hl = h.toLowerCase().replace(/\s+/g, '');
+            if (cm.names.some(n => hl === n.toLowerCase() || hl.includes(n.toLowerCase()))) {
+              if (colIdx[cm.field] == null) colIdx[cm.field] = parsed.headers.indexOf(h);
+              break;
+            }
+          }
+        }
+        if (colIdx.keyword == null) continue; // 没有关键词列，跳过该文件
+        for (const row of parsed.rows) {
+          const kw = cleanKeyword(row[parsed.headers[colIdx.keyword]] || '');
+          if (!kw) { skippedNoKw++; continue; }
+          const kwl = kw.toLowerCase();
+          const kwRow = getKwId.get(kwl);
+          const kid = kwRow ? kwRow.id : 0;
+          if (kid) matched++; else unmatched++;
+          total++;
+          upsert.run(kid, kw, kwl,
+            colIdx.impressions != null ? toNum(row[parsed.headers[colIdx.impressions]]) : 0,
+            colIdx.clicks != null ? toNum(row[parsed.headers[colIdx.clicks]]) : 0,
+            colIdx.cost != null ? toNum(row[parsed.headers[colIdx.cost]]) : 0,
+            colIdx.cpc != null ? toNum(row[parsed.headers[colIdx.cpc]]) : 0,
+            colIdx.orders != null ? toNum(row[parsed.headers[colIdx.orders]]) : 0,
+            colIdx.gmv != null ? toNum(row[parsed.headers[colIdx.gmv]]) : 0,
+            colIdx.roi != null ? toNum(row[parsed.headers[colIdx.roi]]) : 0
+          );
+        }
+      }
+      return { ok: true, total, matched, unmatched, skippedNoKw };
+    }
+    case 'effect:list': {
+      const page = Math.max(1, p.page || 1);
+      const limit = Math.min(500, Math.max(1, p.limit || 50));
+      const offset = (page - 1) * limit;
+      const where = p.matched_only ? 'WHERE e.keyword_id > 0' : '';
+      const total = db.prepare(`SELECT COUNT(*) AS c FROM effect_data e ${where}`).get().c;
+      const rows = db.prepare(`SELECT e.*, k.search_index, k.bid, k.competition, k.library
+        FROM effect_data e LEFT JOIN keywords k ON e.keyword_id = k.id
+        ${where} ORDER BY e.cost DESC LIMIT ? OFFSET ?`).all(limit, offset);
+      return { rows, total, page, pageSize: limit };
+    }
+    case 'effect:stats': {
+      const r = db.prepare(`SELECT COUNT(*) AS total,
+        SUM(CASE WHEN keyword_id > 0 THEN 1 ELSE 0 END) AS matched,
+        COALESCE(SUM(impressions),0) AS impressions,
+        COALESCE(SUM(clicks),0) AS clicks,
+        COALESCE(SUM(cost),0) AS cost,
+        COALESCE(SUM(orders),0) AS orders,
+        COALESCE(SUM(gmv),0) AS gmv
+        FROM effect_data`).get();
+      r.ctr = r.impressions ? (r.clicks / r.impressions * 100) : 0;
+      r.avg_roi = r.cost ? (r.gmv / r.cost) : 0;
+      r.cpc = r.clicks ? (r.cost / r.clicks) : 0;
+      r.cv = r.clicks ? (r.orders / r.clicks * 100) : 0;
+      return r;
+    }
+    case 'effect:clear': {
+      db.prepare('DELETE FROM effect_data').run();
+      return { ok: true };
     }
 
     default:

@@ -263,6 +263,7 @@ tbody tr:hover { background:#fffaf5; }
     <div id="filterLibSubMenus"></div>
     <div class="side-group-title">数据管理</div>
     <div class="side-sub" data-tab="batches" onclick="switchTab('batches')">导入批次</div>
+    <div class="side-sub" data-tab="effect" onclick="switchTab('effect')">效果数据回填</div>
     <div class="side-sub" data-tab="charts" onclick="switchTab('charts')">统计图表</div>
     <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
     <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
@@ -443,6 +444,34 @@ tbody tr:hover { background:#fffaf5; }
         <button class="btn btn-outline btn-sm" onclick="loadCharts()">刷新</button>
       </div>
       <div id="chartsArea"></div>
+    </div>
+  </div>
+
+  <!-- ===== 效果数据回填 ===== -->
+  <div id="tab-effect" class="tab-pane">
+    <div class="card fill" style="overflow-y:auto">
+      <div class="card-title">效果数据回填 <span style="font-size:12px;color:#aaa;font-weight:400">导入直通车报表，按词匹配对比预估 vs 实际</span></div>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <label class="btn btn-primary" style="cursor:pointer">📥 导入直通车报表
+          <input type="file" id="effectFileInput" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleEffectFiles(this.files)">
+        </label>
+        <button class="btn btn-outline btn-sm" onclick="loadEffect(1)">刷新</button>
+        <button class="btn btn-outline btn-sm" onclick="toggleEffectMatched(this)" id="effMatchBtn">仅看已匹配</button>
+        <button class="btn btn-danger btn-sm" onclick="clearEffect()">清空效果数据</button>
+      </div>
+      <div id="effectStats" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;color:#888"></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th>关键词</th><th>匹配</th><th>预估搜索指数</th><th>预估出价</th>
+            <th>实际展现</th><th>实际点击</th><th>点击率</th><th>实际花费</th><th>CPC</th>
+            <th>成交笔数</th><th>成交金额</th><th>ROI</th>
+          </tr></thead>
+          <tbody id="effectBody"></tbody>
+        </table>
+        <div class="empty-state" id="effectEmpty"><div class="big">📊</div><div>暂无效果数据</div><div class="empty-sub">导入直通车报表 CSV/Excel，自动按关键词匹配对比</div></div>
+      </div>
+      <div id="effectPager" style="margin-top:10px"></div>
     </div>
   </div>
 
@@ -667,6 +696,7 @@ function switchTab(name) {
   if (name === 'filter') loadFilters();
   if (name === 'batches') loadBatches();
   if (name === 'charts') loadCharts();
+  if (name === 'effect') loadEffect(1);
   if (name === 'headers') loadHeaders();
 }
 
@@ -2411,6 +2441,82 @@ async function loadCharts() {
     barChart('竞争指数分布', data.compDist, 'linear-gradient(90deg,#ff7875,#f5222d)') +
     barChart('月搜索指数分布', data.searchDist, 'linear-gradient(90deg,#95de64,#52c41a)') +
     barChart('市场出价分布', data.bidDist, 'linear-gradient(90deg,#b37feb,#722ed1)');
+}
+
+/* ===== 效果数据回填 ===== */
+let effectPage = 1, effectMatchedOnly = false;
+async function handleEffectFiles(files) {
+  if (!files.length) return;
+  const fileData = [];
+  for (const f of files) {
+    try {
+      const ext = (f.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'xlsx' || ext === 'xls') {
+        const buf = new Uint8Array(await f.arrayBuffer());
+        let binary = '';
+        const CHUNK = 8192;
+        for (let i = 0; i < buf.length; i += CHUNK) binary += String.fromCharCode.apply(null, buf.subarray(i, i + CHUNK));
+        fileData.push({ filename: f.name, excel: btoa(binary) });
+      } else {
+        fileData.push({ filename: f.name, content: await readFileSmart(f) });
+      }
+    } catch { toast(`读取 ${f.name} 失败`); }
+  }
+  if (!fileData.length) return;
+  try {
+    const r = await API('effect:import', { files: fileData });
+    if (!r.total) { toast('未识别到有效数据，请确认报表含"关键词"列'); return; }
+    toast(`效果数据导入完成：共 ${r.total} 条，匹配 ${r.matched} 条，未匹配 ${r.unmatched} 条`);
+    loadEffect(1);
+  } catch (e) { toast('导入失败: ' + e.message); }
+}
+async function loadEffect(page) {
+  effectPage = page || 1;
+  try {
+    const params = { page: effectPage, limit: 50 };
+    if (effectMatchedOnly) params.matched_only = 1;
+    const r = await API('effect:list', params);
+    const stats = await API('effect:stats');
+    // 汇总统计
+    $('effectStats').innerHTML = `
+      <span>共 <b>${fmtNum(stats.total)}</b> 条</span>
+      <span>已匹配 <b style="color:#52c41a">${fmtNum(stats.matched)}</b></span>
+      <span>展现 <b>${fmtNum(stats.impressions)}</b></span>
+      <span>点击 <b>${fmtNum(stats.clicks)}</b></span>
+      <span>点击率 <b>${stats.ctr.toFixed(2)}%</b></span>
+      <span>花费 <b>¥${fmtNum(stats.cost.toFixed(2))}</b></span>
+      <span>成交 <b>${fmtNum(stats.orders)}</b> 笔 / <b>¥${fmtNum(stats.gmv.toFixed(2))}</b></span>
+      <span>整体ROI <b style="color:${stats.avg_roi >= 1 ? '#52c41a' : '#ff4d4f'}">${stats.avg_roi.toFixed(2)}</b></span>`;
+    // 表格
+    $('effectBody').innerHTML = r.rows.map(row => `<tr>
+      <td class="kw-cell">${esc(row.keyword)}</td>
+      <td>${row.keyword_id ? '<span class="tag-badge green">已匹配</span>' : '<span class="excl-tag">未匹配</span>'}</td>
+      <td>${row.search_index != null ? fmtNum(row.search_index) : '-'}</td>
+      <td>${row.bid != null ? '¥' + row.bid : '-'}</td>
+      <td>${fmtNum(row.impressions)}</td>
+      <td>${fmtNum(row.clicks)}</td>
+      <td>${row.impressions ? (row.clicks / row.impressions * 100).toFixed(2) + '%' : '-'}</td>
+      <td>¥${row.cost.toFixed(2)}</td>
+      <td>${row.clicks ? '¥' + (row.cost / row.clicks).toFixed(2) : '-'}</td>
+      <td>${fmtNum(row.orders)}</td>
+      <td>¥${row.gmv.toFixed(2)}</td>
+      <td style="font-weight:600;color:${row.roi >= 1 ? '#52c41a' : (row.roi > 0 ? '#ff4d4f' : '#bbb')}">${row.roi ? row.roi.toFixed(2) : '-'}</td>
+    </tr>`).join('');
+    $('effectEmpty').style.display = r.rows.length ? 'none' : 'block';
+    renderPager($('effectPager'), effectPage, r.total, r.pageSize, loadEffect, null);
+  } catch (e) { toast('加载效果数据失败: ' + e.message); }
+}
+function toggleEffectMatched(btn) {
+  effectMatchedOnly = !effectMatchedOnly;
+  btn.textContent = effectMatchedOnly ? '显示全部' : '仅看已匹配';
+  btn.classList.toggle('btn-primary', effectMatchedOnly);
+  loadEffect(1);
+}
+async function clearEffect() {
+  if (!confirm('确定清空所有效果数据？')) return;
+  await API('effect:clear');
+  toast('效果数据已清空');
+  loadEffect(1);
 }
 
 /* ===== 备份与恢复 ===== */
