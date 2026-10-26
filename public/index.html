@@ -261,15 +261,17 @@ tbody tr:hover { background:#fffaf5; }
     <div id="kwLibSubMenus"></div>
     <div class="side-group-title">过滤词库</div>
     <div id="filterLibSubMenus"></div>
-    <div class="side-group-title">数据管理</div>
-    <div class="side-sub" data-tab="batches" onclick="switchTab('batches')">导入批次</div>
-    <div class="side-sub" data-tab="effect" onclick="switchTab('effect')">效果数据回填</div>
-    <div class="side-sub" data-tab="charts" onclick="switchTab('charts')">统计图表</div>
-    <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
-    <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
-    <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
-    <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
-    <div class="side-sub" onclick="openCompareLibs()">⚖️ 库间对比</div>
+    <div class="side-group-title" style="cursor:pointer;user-select:none" onclick="toggleSideGroup('dataMgrGroup', this)"><span class="sg-arrow">▸</span> 数据管理</div>
+    <div id="dataMgrGroup" style="display:none">
+      <div class="side-sub" data-tab="batches" onclick="switchTab('batches')">导入批次</div>
+      <div class="side-sub" data-tab="effect" onclick="switchTab('effect')">效果数据回填</div>
+      <div class="side-sub" data-tab="charts" onclick="switchTab('charts')">统计图表</div>
+      <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
+      <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
+      <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
+      <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
+      <div class="side-sub" onclick="openCompareLibs()">⚖️ 库间对比</div>
+    </div>
   </div>
   <div class="main-content">
 
@@ -279,9 +281,9 @@ tbody tr:hover { background:#fffaf5; }
       <div class="filter-panel">
         <div class="upload-compact" id="uploadZone">
           <div class="icon">📂</div>
-          <p><b>点击或拖拽上传CSV/Excel</b></p>
-          <div class="hint">支持 .csv / .xlsx / .xls，多文件自动识别</div>
-          <input type="file" id="fileInput" multiple accept=".csv,.xlsx,.xls" style="display:none">
+          <p><b>点击或拖拽上传CSV/Excel/TXT</b></p>
+          <div class="hint">支持 .csv / .xlsx / .xls / .txt（txt按行解析为关键词），多文件自动识别</div>
+          <input type="file" id="fileInput" multiple accept=".csv,.xlsx,.xls,.txt" style="display:none">
         </div>
         <div class="file-tags" id="fileTags"></div>
         <div class="f-group" style="margin-top:8px">
@@ -300,21 +302,6 @@ tbody tr:hover { background:#fffaf5; }
           </select>
         </div>
         <div id="wfFilterPanel"></div>
-        <div style="margin-top:16px; display:flex; gap:8px;">
-          <button class="btn btn-primary" style="flex:1" onclick="promoteAll()">入库保留词</button>
-          <button class="btn btn-danger" onclick="clearStaging()">清空暂存</button>
-        </div>
-        <div style="margin-top:8px; display:flex; gap:8px;">
-          <button class="btn btn-outline" style="flex:1" onclick="openModelPick('staging')">下载保留词</button>
-        </div>
-        <div style="margin-top:8px; display:flex; gap:8px;">
-          <button class="btn btn-outline btn-sm" style="flex:1" onclick="promoteSelected()">入库选中</button>
-          <button class="btn btn-outline btn-sm" style="flex:1" onclick="markSelectedExcluded(1)">排除选中</button>
-          <button class="btn btn-outline btn-sm" style="flex:1" onclick="markSelectedExcluded(0)">恢复选中</button>
-        </div>
-        <div style="margin-top:8px; display:flex; gap:8px;">
-          <button class="btn btn-outline btn-sm" style="flex:1" onclick="copySelectedKwords('work-check')">📋 复制选中词</button>
-        </div>
         </div>
       </div>
       <div class="card fill result-panel">
@@ -328,6 +315,15 @@ tbody tr:hover { background:#fffaf5; }
             <button class="btn btn-outline btn-sm" onclick="toggleColPop('work')">⚙ 列设置</button>
             <div class="col-pop" id="workColPop" style="display:none"></div>
           </div>
+        </div>
+        <div class="word-toolbar">
+          <button class="btn btn-primary btn-sm" onclick="promoteAll()">入库保留词</button>
+          <button class="btn btn-outline btn-sm" onclick="promoteSelected()">入库选中</button>
+          <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(1)">排除选中</button>
+          <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(0)">恢复选中</button>
+          <button class="btn btn-outline btn-sm" onclick="copySelectedKwords('work-check')">📋 复制选中词</button>
+          <button class="btn btn-outline btn-sm" onclick="openModelPick('staging')">下载保留词</button>
+          <button class="btn btn-danger btn-sm" onclick="clearStaging()">清空暂存</button>
         </div>
         <div class="table-scroll">
           <table>
@@ -353,7 +349,6 @@ tbody tr:hover { background:#fffaf5; }
         </div>
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="copySelectedKwords('kw-check')">📋 复制选中词</button>
-          <button class="btn btn-outline btn-sm" style="flex:1" onclick="openModelPick('keywords', getSelectedKwIds())">导出选中</button>
         </div>
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="batchNote()">批量备注</button>
@@ -361,9 +356,6 @@ tbody tr:hover { background:#fffaf5; }
         </div>
         <div style="margin-top:8px; display:flex; gap:8px;">
           <button class="btn btn-outline btn-sm" style="flex:1" onclick="openSetField()">✏️ 批量改字段值</button>
-        </div>
-        <div style="margin-top:8px; display:flex; gap:8px;">
-          <button class="btn btn-danger btn-sm" style="flex:1" onclick="deleteKeywords()">删除选中</button>
         </div>
         </div>
       </div>
@@ -382,6 +374,8 @@ tbody tr:hover { background:#fffaf5; }
         <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
           <input id="kwNewCatInput" placeholder="新建类目名称..." style="flex:0 1 240px;border:1px solid #ddd;border-radius:6px;padding:5px 10px;font-size:12px">
           <button class="btn btn-outline btn-sm" onclick="addKwCat()">新建类目</button>
+          <button class="btn btn-outline btn-sm" onclick="openModelPick('keywords', getSelectedKwIds())">导出选中</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteKeywords()">删除选中</button>
           <span style="flex:1"></span>
           <select id="kwMoveCatSel" style="padding:4px 6px;border:1px solid #ddd;border-radius:4px;font-size:12px;background:#fff;max-width:160px"></select>
           <button class="btn btn-outline btn-sm" onclick="moveKwToCat()">移到类目</button>
@@ -647,6 +641,25 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 </div>
+<!-- 右键菜单自定义弹窗 -->
+<div class="modal-mask" id="ctxMenuCfgMask">
+  <div class="modal" style="width:520px">
+    <div class="modal-head">⚙️ 右键菜单自定义 <span class="close" onclick="closeCtxMenuCfg()">✕</span></div>
+    <div class="modal-body" style="overflow-y:auto;max-height:60vh">
+      <div style="font-size:12px;color:#888;margin-bottom:10px">调整菜单项顺序、显隐；可创建分组、添加自定义菜单项（选择词库+类目）。点击项可展开子项。</div>
+      <div id="ctxMenuCfgList"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn btn-outline btn-sm" onclick="ctxCfgAddGroup()">＋ 新建分组</button>
+        <button class="btn btn-outline btn-sm" onclick="ctxCfgAddItem()">＋ 添加菜单项</button>
+        <button class="btn btn-outline btn-sm" onclick="ctxCfgReset()" style="margin-left:auto">恢复默认</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" onclick="saveCtxMenuCfg()">保存</button>
+      <button class="btn btn-outline" onclick="closeCtxMenuCfg()">取消</button>
+    </div>
+  </div>
+</div>
 <script>
 /* ===== API 工具（Electron IPC 桥接）===== */
 const API = (action, params) => window.electronAPI.invoke(action, params || {});
@@ -692,12 +705,40 @@ function switchTab(name) {
   document.querySelectorAll('.side-item, .side-sub').forEach(el => el.classList.toggle('active', el.dataset.tab === name));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
   $('tab-' + name).classList.add('active');
+  // 目标标签在折叠分组内时自动展开
+  const grp = $('dataMgrGroup');
+  if (grp && grp.style.display === 'none' && ['batches','effect','charts','backup','headers'].includes(name)) {
+    grp.style.display = '';
+    const title = document.querySelector('.side-group-title[onclick*="dataMgrGroup"]');
+    if (title) { const a = title.querySelector('.sg-arrow'); if (a) a.textContent = '▾'; }
+    try { localStorage.setItem('kw_sidegroup_dataMgrGroup', '1'); } catch {}
+  }
   if (name === 'keywords') loadKeywords(1);
   if (name === 'filter') loadFilters();
   if (name === 'batches') loadBatches();
   if (name === 'charts') loadCharts();
   if (name === 'effect') loadEffect(1);
   if (name === 'headers') loadHeaders();
+}
+// 侧栏分组折叠/展开（数据管理默认折叠，状态持久化）
+function toggleSideGroup(groupId, titleEl) {
+  const grp = $(groupId);
+  if (!grp) return;
+  const expanded = grp.style.display !== 'none';
+  grp.style.display = expanded ? 'none' : '';
+  const arrow = titleEl.querySelector('.sg-arrow');
+  if (arrow) arrow.textContent = expanded ? '▸' : '▾';
+  try { localStorage.setItem('kw_sidegroup_' + groupId, expanded ? '0' : '1'); } catch {}
+}
+// 恢复侧栏分组折叠状态（默认折叠）
+function restoreSideGroup(groupId) {
+  const grp = $(groupId);
+  if (!grp) return;
+  let expanded = false;
+  try { expanded = localStorage.getItem('kw_sidegroup_' + groupId) === '1'; } catch {}
+  grp.style.display = expanded ? '' : 'none';
+  const title = document.querySelector(`.side-group-title[onclick*="${groupId}"]`);
+  if (title) { const arrow = title.querySelector('.sg-arrow'); if (arrow) arrow.textContent = expanded ? '▾' : '▸'; }
 }
 
 /* ===== 上传 ===== */
@@ -844,7 +885,15 @@ function sharedFilterHtml(pf) {
         <button class="btn btn-outline btn-sm" style="color:#ff4d4f" onclick="delFilterPlan('${pf}')" title="删除所选方案">删</button>
       </div>
     </div>
-    <div class="f-group"><label>关键词包含</label><input id="${pf}Keyword" placeholder="模糊搜索" oninput="${deb}"></div>
+    <div class="f-group"><label>关键词</label>
+      <div class="f-row" style="align-items:center">
+        <select id="${pf}KwMode" onchange="${reload}" style="width:72px;padding:4px 2px;border:1px solid #ddd;border-radius:4px;font-size:12px;background:#fff">
+          <option value="include">包含</option>
+          <option value="exclude">不包含</option>
+        </select>
+        <input id="${pf}Keyword" placeholder="模糊搜索" oninput="${deb}" style="flex:1;min-width:0">
+      </div>
+    </div>
     <div class="f-group">
       <label>指标模板</label>
       <div class="f-row" style="align-items:center">
@@ -902,6 +951,7 @@ function sharedFilterParams(pf) {
   });
   return {
     keyword: $(pf + 'Keyword').value.trim(),
+    keyword_mode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
     bid_max: $(pf + 'BidMax').value,
     platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
     metric_filters: Object.keys(metric_filters).length ? JSON.stringify(metric_filters) : '',
@@ -911,6 +961,7 @@ function sharedFilterParams(pf) {
 // 重置共享筛选条件
 function resetSharedFilters(pf) {
   const kw = $(pf + 'Keyword'); if (kw) kw.value = '';
+  const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = 'include';
   const bid = $(pf + 'BidMax'); if (bid) bid.value = '';
   const plat = $(pf + 'Platform'); if (plat) plat.value = '';
   // 清除指标筛选状态
@@ -937,6 +988,7 @@ function collectFilterState(pf) {
     pf,
     base: {
       keyword: $(pf + 'Keyword') ? $(pf + 'Keyword').value : '',
+      kwMode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
       bidMax: $(pf + 'BidMax') ? $(pf + 'BidMax').value : '',
       platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
     },
@@ -947,6 +999,7 @@ function collectFilterState(pf) {
 }
 function applyFilterState(pf, plan) {
   const kw = $(pf + 'Keyword'); if (kw) kw.value = plan.base.keyword || '';
+  const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = plan.base.kwMode || 'include';
   const bid = $(pf + 'BidMax'); if (bid) bid.value = plan.base.bidMax || '';
   const plat = $(pf + 'Platform'); if (plat) plat.value = plan.base.platform || '';
   if (pf === 'wf' && plan.excluded) { const ex = $('wfExcluded'); if (ex) ex.value = plan.excluded; }
@@ -1011,6 +1064,7 @@ function fillPlatformOptions(pf) {
 function saveBaseFilterState(pf) {
   const state = {
     keyword: $(pf + 'Keyword').value,
+    kwMode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
     bidMax: $(pf + 'BidMax').value,
     platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
   };
@@ -1021,6 +1075,7 @@ function restoreBaseFilterState(pf) {
   try { state = JSON.parse(localStorage.getItem('kwf_filter_state_' + pf) || 'null'); } catch { state = null; }
   if (!state) return;
   const kw = $(pf + 'Keyword'); if (kw) kw.value = state.keyword || '';
+  const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = state.kwMode || 'include';
   const bid = $(pf + 'BidMax'); if (bid) bid.value = state.bidMax || '';
   const plat = $(pf + 'Platform'); if (plat && state.platform) plat.value = state.platform;
 }
@@ -1266,6 +1321,10 @@ const KW_SYS_COLS = [
   { key: 'source_platform', title: '来源' },
 ];
 let importedColumnsCache = [];
+let fieldTitlesCache = {}; // 字段中文名重命名缓存（field → 自定义中文名）
+async function loadFieldTitles() {
+  try { const r = await API('field:titles'); fieldTitlesCache = r.titles || {}; } catch { fieldTitlesCache = {}; }
+}
 // 本次会话新导入的列（自动勾选显示，重启后不再自动勾选；用户手动勾选/取消的永久保存）
 const newlyImportedCols = new Set();
 async function refreshImportedColumns() {
@@ -1300,11 +1359,11 @@ function getTableCols(tableKey, sysCols) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('kwf_cols_' + tableKey) || '{}'); } catch {}
   // visible 优先级：锁定列恒显 > 用户手动设置（永久保存）> 本次会话新导入列自动勾选 > 默认不显示
-  const cols = sysCols.map(c => ({ ...c, visible: c.locked ? true : (saved[c.key] !== undefined ? saved[c.key] : false) }));
+  const cols = sysCols.map(c => ({ ...c, title: fieldTitlesCache[c.key] || c.title, visible: c.locked ? true : (saved[c.key] !== undefined ? saved[c.key] : false) }));
   for (const ic of importedColumnsCache) {
     if (!cols.find(c => c.key === ic.field)) {
       const vis = saved[ic.field] !== undefined ? saved[ic.field] : newlyImportedCols.has(ic.field);
-      cols.push({ key: ic.field, title: ic.title, visible: vis });
+      cols.push({ key: ic.field, title: fieldTitlesCache[ic.field] || ic.title, visible: vis });
     }
   }
   return cols;
@@ -1358,7 +1417,7 @@ function renderColPop(tableKey) {
   const allCheckable = cols.filter(c => !c.locked);
   const allChecked = allCheckable.every(c => c.visible);
   const renderCol = c =>
-    `<label><input type="checkbox" ${c.visible ? 'checked' : ''} ${c.locked ? 'disabled' : ''} onchange="onColToggle('${tableKey}','${c.key}',this.checked)"> ${esc(c.title)}</label>`;
+    `<label><input type="checkbox" ${c.visible ? 'checked' : ''} ${c.locked ? 'disabled' : ''} onchange="onColToggle('${tableKey}','${c.key}',this.checked)"> ${esc(c.title)}<span style="cursor:pointer;color:#bbb;margin-left:2px;font-size:10px" onclick="event.preventDefault();event.stopPropagation();renameField('${tableKey}','${c.key}')" title="重命名中文名（英文名不可改）">✏️</span></label>`;
   // 数据列带类型选择器（数值/选项/文本）
   const typeNames = { range: '数值', enum: '选项', text: '文本' };
   const renderDataCol = c => {
@@ -1367,7 +1426,7 @@ function renderColPop(tableKey) {
     const typeSel = `<select style="margin-left:auto;padding:1px 2px;border:1px solid #e0e0e0;border-radius:3px;font-size:10px;color:#888;background:#fafafa" onchange="setColumnType('${c.key}',this.value)" title="该列的筛选类型">
       ${Object.entries(typeNames).map(([v, n]) => `<option value="${v}" ${curType === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select>`;
-    return `<label style="display:flex;align-items:center;gap:4px"><input type="checkbox" ${c.visible ? 'checked' : ''} onchange="onColToggle('${tableKey}','${c.key}',this.checked)"> <span>${esc(c.title)}</span>${typeSel}</label>`;
+    return `<label style="display:flex;align-items:center;gap:4px"><input type="checkbox" ${c.visible ? 'checked' : ''} onchange="onColToggle('${tableKey}','${c.key}',this.checked)"> <span>${esc(c.title)}<span style="cursor:pointer;color:#bbb;margin-left:2px;font-size:10px" onclick="event.preventDefault();event.stopPropagation();renameField('${tableKey}','${c.key}')" title="重命名中文名（英文名不可改）">✏️</span></span>${typeSel}</label>`;
   };
   // 显示模板
   const tpls = getColTemplates(tableKey);
@@ -1404,6 +1463,26 @@ async function addBizColumn(tableKey) {
       renderColPop(tableKey);
       toast(r.existed ? `列「${name}」已存在` : `业务列「${name}」已添加，可在列设置中勾选显示`);
     } catch (e) { toast('添加业务列失败: ' + e.message); }
+  });
+}
+// 重命名字段中文名（英文字段名不可改）
+function renameField(tableKey, field) {
+  const cols = getTableCols(tableKey, tableKey === 'work' ? WORK_SYS_COLS : KW_SYS_COLS);
+  const col = cols.find(c => c.key === field);
+  const curTitle = col ? col.title : (fieldTitlesCache[field] || field);
+  showInputDialog('重命名字段中文名', '英文字段名：' + field + '（不可改）', curTitle, async (newTitle) => {
+    newTitle = (newTitle || '').trim();
+    if (!newTitle) { toast('名称不能为空'); return; }
+    if (newTitle === curTitle) return;
+    try {
+      const r = await API('field:rename', { field, title: newTitle });
+      fieldTitlesCache = r.titles || fieldTitlesCache;
+      const ic = importedColumnsCache.find(x => x.field === field);
+      if (ic) ic.title = newTitle;
+      renderColPop(tableKey);
+      if (tableKey === 'work') loadStaging(workPage); else loadKeywords(kwPage);
+      toast(`已重命名：「${curTitle}」→「${newTitle}」`);
+    } catch (e) { toast('重命名失败: ' + e.message); }
   });
 }
 // 设置字段筛选类型（数值/选项/文本）
@@ -2007,6 +2086,13 @@ async function doGlobalSearch() {
           <td style="padding:5px 8px" class="kw-cell">${esc(x.keyword)}</td>
           <td style="padding:5px 8px;color:#888;white-space:nowrap">${esc(x.library)}${x.category ? ' / ' + esc(x.category) : ''}</td>
           <td style="padding:5px 8px;color:#aaa">${x.note ? esc(x.note) : ''}</td>
+          <td style="padding:5px 8px;white-space:nowrap;text-align:right">
+            <select onchange="gsMoveKw(${x.id}, this)" style="padding:2px 4px;border:1px solid #ddd;border-radius:3px;font-size:11px;background:#fff;max-width:90px">
+              <option value="">移库…</option>
+              ${kwLibraries.filter(l => l !== x.library).map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}
+            </select>
+            <button class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px" onclick="gsDelKw(${x.id})">删</button>
+          </td>
         </tr>`).join('') + '</table>';
     }
     if (r.staging.length) {
@@ -2016,11 +2102,25 @@ async function doGlobalSearch() {
           <td style="padding:5px 8px" class="kw-cell">${esc(x.keyword)}</td>
           <td style="padding:5px 8px">${x.is_excluded ? '<span class="excl-tag">排除</span>' : '<span class="tag-badge green">保留</span>'}</td>
           <td style="padding:5px 8px;color:#aaa;font-size:11px">${esc(x.source_file || '')}</td>
+          <td style="padding:5px 8px;text-align:right"><button class="btn btn-danger btn-sm" style="padding:2px 8px;font-size:11px" onclick="gsDelStg(${x.id})">删</button></td>
         </tr>`).join('') + '</table>';
     }
     if (!html) html = '<div style="color:#bbb;text-align:center;padding:30px">未找到匹配的关键词</div>';
     $('gsResults').innerHTML = html;
   } catch (e) { $('gsResults').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">搜索失败: ' + esc(e.message) + '</div>'; }
+}
+async function gsDelKw(id) {
+  if (!confirm('确定删除该关键词？')) return;
+  try { await API('keywords:delete', { ids: [id] }); toast('已删除'); loadStats(); debounceGlobalSearch(); } catch (e) { toast('删除失败: ' + e.message); }
+}
+async function gsMoveKw(id, sel) {
+  const lib = sel.value;
+  if (!lib) return;
+  try { await API('keywords:move', { ids: [id], library: lib }); toast(`已移至「${lib}」`); loadStats(); refreshKwLibraries(); debounceGlobalSearch(); } catch (e) { toast('移库失败: ' + e.message); }
+}
+async function gsDelStg(id) {
+  if (!confirm('确定从暂存区删除该关键词？')) return;
+  try { await API('staging:delete', { ids: [id] }); toast('已删除'); loadStats(); debounceGlobalSearch(); } catch (e) { toast('删除失败: ' + e.message); }
 }
 
 /* ===== 跨库去重检测 ===== */
@@ -2271,11 +2371,19 @@ async function exportWords() {
 
 /* ===== 右键划词菜单 ===== */
 let ctxSelection = '';
+let ctxRowKeyword = ''; // 右键所在行的关键词
 
 document.addEventListener('contextmenu', e => {
   if (e.target.closest('input, textarea, select')) return;
   const sel = window.getSelection().toString().trim();
-  if (!sel) return;
+  // 检测右键是否在表格行上（工作台/已入库），获取所在行关键词
+  const tr = e.target.closest('#workBody tr, #kwBody tr');
+  ctxRowKeyword = '';
+  if (tr) {
+    const cb = tr.querySelector('input[data-kw]');
+    if (cb) ctxRowKeyword = cb.dataset.kw || '';
+  }
+  if (!sel && !ctxRowKeyword) return;
   e.preventDefault();
   ctxSelection = sel;
   showCtxMenu(e.clientX, e.clientY);
@@ -2297,24 +2405,185 @@ async function showCtxMenu(x, y) {
 
 function buildCtxMenu() {
   const preview = ctxSelection.length > 20 ? ctxSelection.slice(0, 20) + '…' : ctxSelection;
-  const industryItems = industryCatsCache.length
-    ? industryCatsCache.map(c => `<div class="ctx-item" data-act="industry" data-cid="${esc(c.name)}">${esc(c.name)}</div>`).join('')
-    : '<div class="ctx-empty">暂无类目，可在下方新建</div>';
-  const stdCats = Object.entries(CATS).filter(([k]) => k !== 'brand');
-  $('ctxMenu').innerHTML = `
-    <div class="ctx-tip">划词：${esc(preview)}</div>
-    <div class="ctx-item" data-act="brand">加入品牌词(通用库)</div>
-    <div class="ctx-item has-sub">加入通用过滤词<span class="ctx-arrow">▶</span>
-      <div class="ctx-sub">
-        ${stdCats.map(([k, v]) => `<div class="ctx-item" data-act="general" data-cat="${k}">${v}</div>`).join('')}
-      </div>
-    </div>
-    <div class="ctx-item has-sub">加入行业词库<span class="ctx-arrow">▶</span>
-      <div class="ctx-sub">${industryItems}</div>
-    </div>
-    <div class="ctx-sep"></div>
-    <div class="ctx-item ctx-new" data-act="newcat">＋ 新建类目并加入</div>
-  `;
+  let html = '';
+  // 右键所在行时显示"复制本行关键词"
+  if (ctxRowKeyword) {
+    const kwPreview = ctxRowKeyword.length > 20 ? ctxRowKeyword.slice(0, 20) + '…' : ctxRowKeyword;
+    html += `<div class="ctx-item" data-act="copy_row">📋 复制本行关键词（${esc(kwPreview)}）</div>`;
+    if (ctxSelection) html += `<div class="ctx-sep"></div>`;
+  }
+  if (ctxSelection) {
+    html += `<div class="ctx-tip">划词：${esc(preview)}</div>`;
+    // 按配置渲染菜单项
+    const cfg = getCtxMenuConfig();
+    for (const item of cfg) {
+      if (!item.visible) continue;
+      if (item.type === 'action') {
+        html += `<div class="ctx-item" data-act="filter_add" data-lib="${esc(item.library || '')}" data-cat="${esc(item.category || '')}">${esc(item.label)}</div>`;
+      } else if (item.type === 'special' && item.act === 'newcat') {
+        html += `<div class="ctx-item ctx-new" data-act="newcat">${esc(item.label)}</div>`;
+      } else if (item.type === 'dynamic' && item.dynamic === 'std') {
+        const stdCats = Object.entries(CATS).filter(([k]) => k !== 'brand');
+        html += `<div class="ctx-item has-sub">${esc(item.label)}<span class="ctx-arrow">▶</span>
+          <div class="ctx-sub">${stdCats.map(([k, v]) => `<div class="ctx-item" data-act="filter_add" data-lib="${esc(item.library || '通用词库')}" data-cat="${k}">${v}</div>`).join('')}</div>
+        </div>`;
+      } else if (item.type === 'dynamic' && item.dynamic === 'industry') {
+        const industryItems = industryCatsCache.length
+          ? industryCatsCache.map(c => `<div class="ctx-item" data-act="filter_add" data-lib="行业词库" data-cat="${esc(c.name)}">${esc(c.name)}</div>`).join('')
+          : '<div class="ctx-empty">暂无类目，可在下方新建</div>';
+        html += `<div class="ctx-item has-sub">${esc(item.label)}<span class="ctx-arrow">▶</span><div class="ctx-sub">${industryItems}</div></div>`;
+      } else if (item.type === 'group' && Array.isArray(item.children)) {
+        const children = item.children.filter(c => c.visible);
+        if (!children.length) continue;
+        html += `<div class="ctx-item has-sub">${esc(item.label)}<span class="ctx-arrow">▶</span>
+          <div class="ctx-sub">${children.map(c => `<div class="ctx-item" data-act="filter_add" data-lib="${esc(c.library || '')}" data-cat="${esc(c.category || '')}">${esc(c.label)}</div>`).join('')}</div>
+        </div>`;
+      }
+    }
+    html += `<div class="ctx-sep"></div>`;
+  }
+  html += `<div class="ctx-item" data-act="cfg_menu" style="color:#888">⚙️ 自定义菜单</div>`;
+  $('ctxMenu').innerHTML = html;
+}
+
+/* ===== 右键菜单配置管理 ===== */
+const DEFAULT_CTX_MENU = [
+  { id: 'brand', label: '加入品牌词(通用库)', type: 'action', library: '通用词库', category: 'brand', visible: true },
+  { id: 'general', label: '加入通用过滤词', type: 'dynamic', dynamic: 'std', library: '通用词库', visible: true },
+  { id: 'industry', label: '加入行业词库', type: 'dynamic', dynamic: 'industry', library: '行业词库', visible: true },
+  { id: 'newcat', label: '＋ 新建类目并加入', type: 'special', act: 'newcat', visible: true },
+];
+let ctxMenuConfig = null;
+function getCtxMenuConfig() {
+  if (ctxMenuConfig) return ctxMenuConfig;
+  try { ctxMenuConfig = JSON.parse(localStorage.getItem('kw_ctx_menu_cfg') || 'null') || DEFAULT_CTX_MENU; } catch { ctxMenuConfig = DEFAULT_CTX_MENU; }
+  return ctxMenuConfig;
+}
+function persistCtxMenuConfig() {
+  try { localStorage.setItem('kw_ctx_menu_cfg', JSON.stringify(ctxMenuConfig)); } catch {}
+}
+
+/* ===== 右键菜单设置面板 ===== */
+let ctxCfgDraft = null;
+function openCtxMenuCfg() {
+  ctxCfgDraft = JSON.parse(JSON.stringify(getCtxMenuConfig()));
+  $('ctxMenuCfgMask').classList.add('show');
+  renderCtxMenuCfg();
+}
+function closeCtxMenuCfg() { $('ctxMenuCfgMask').classList.remove('show'); ctxCfgDraft = null; }
+function renderCtxMenuCfg() {
+  const list = $('ctxMenuCfgList');
+  if (!ctxCfgDraft || !ctxCfgDraft.length) { list.innerHTML = '<div style="color:#bbb;text-align:center;padding:16px">暂无菜单项</div>'; return; }
+  list.innerHTML = ctxCfgDraft.map((item, i) => {
+    const isGroup = item.type === 'group';
+    const canDel = item.type === 'action' || item.type === 'group';
+    let html = `<div style="border:1px solid #e8e8e8;border-radius:6px;padding:8px 10px;margin-bottom:6px;background:${item.visible ? '#fff' : '#f9f9f9'}">
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="btn btn-outline btn-sm" style="padding:2px 6px" onclick="ctxCfgMove(${i},-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-outline btn-sm" style="padding:2px 6px" onclick="ctxCfgMove(${i},1)" ${i === ctxCfgDraft.length - 1 ? 'disabled' : ''}>↓</button>
+        <span style="flex:1;font-size:13px;${item.visible ? '' : 'color:#bbb;text-decoration:line-through'}">${esc(item.label)}${isGroup ? '（分组）' : ''}${item.type === 'dynamic' ? '（动态）' : ''}</span>
+        <button class="btn btn-outline btn-sm" style="padding:2px 8px" onclick="ctxCfgToggle(${i})">${item.visible ? '👁 显示' : '🚫 隐藏'}</button>
+        ${canDel ? `<button class="btn btn-danger btn-sm" style="padding:2px 8px" onclick="ctxCfgDel(${i})">删</button>` : ''}
+      </div>`;
+    if (isGroup && Array.isArray(item.children) && item.children.length) {
+      html += `<div style="margin-left:24px;margin-top:6px">` + item.children.map((c, j) => `
+        <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px">
+          <button class="btn btn-outline btn-sm" style="padding:1px 5px" onclick="ctxCfgMoveChild(${i},${j},-1)" ${j === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn btn-outline btn-sm" style="padding:1px 5px" onclick="ctxCfgMoveChild(${i},${j},1)" ${j === item.children.length - 1 ? 'disabled' : ''}>↓</button>
+          <span style="flex:1;font-size:12px;${c.visible ? '' : 'color:#bbb;text-decoration:line-through'}">${esc(c.label)}</span>
+          <button class="btn btn-outline btn-sm" style="padding:1px 6px" onclick="ctxCfgToggleChild(${i},${j})">${c.visible ? '👁' : '🚫'}</button>
+          <button class="btn btn-outline btn-sm" style="padding:1px 6px" onclick="ctxCfgPromoteChild(${i},${j})" title="提升为一级">⬆一级</button>
+          <button class="btn btn-danger btn-sm" style="padding:1px 6px" onclick="ctxCfgDelChild(${i},${j})">删</button>
+        </div>`).join('') + `</div>`;
+    }
+    return html + `</div>`;
+  }).join('');
+}
+function ctxCfgMove(idx, dir) {
+  const ni = idx + dir;
+  if (ni < 0 || ni >= ctxCfgDraft.length) return;
+  [ctxCfgDraft[idx], ctxCfgDraft[ni]] = [ctxCfgDraft[ni], ctxCfgDraft[idx]];
+  renderCtxMenuCfg();
+}
+function ctxCfgToggle(idx) { ctxCfgDraft[idx].visible = !ctxCfgDraft[idx].visible; renderCtxMenuCfg(); }
+function ctxCfgDel(idx) {
+  const item = ctxCfgDraft[idx];
+  if (item.type === 'group' && item.children && item.children.length && !confirm('该分组下有子项，删除分组会同时删除子项。确定？')) return;
+  ctxCfgDraft.splice(idx, 1); renderCtxMenuCfg();
+}
+function ctxCfgMoveChild(pi, ci, dir) {
+  const ch = ctxCfgDraft[pi].children;
+  const ni = ci + dir;
+  if (ni < 0 || ni >= ch.length) return;
+  [ch[ci], ch[ni]] = [ch[ni], ch[ci]];
+  renderCtxMenuCfg();
+}
+function ctxCfgToggleChild(pi, ci) { ctxCfgDraft[pi].children[ci].visible = !ctxCfgDraft[pi].children[ci].visible; renderCtxMenuCfg(); }
+function ctxCfgPromoteChild(pi, ci) {
+  const child = ctxCfgDraft[pi].children.splice(ci, 1)[0];
+  ctxCfgDraft.push({ id: child.id || 'item_' + Date.now(), label: child.label, type: 'action', library: child.library, category: child.category, visible: child.visible });
+  renderCtxMenuCfg();
+}
+function ctxCfgDelChild(pi, ci) { ctxCfgDraft[pi].children.splice(ci, 1); renderCtxMenuCfg(); }
+function ctxCfgAddGroup() {
+  showInputDialog('新建分组', '输入分组名称', '', name => {
+    name = (name || '').trim();
+    if (!name) { toast('名称不能为空'); return; }
+    ctxCfgDraft.push({ id: 'group_' + Date.now(), label: name, type: 'group', visible: true, children: [] });
+    renderCtxMenuCfg();
+  });
+}
+async function ctxCfgAddItem() {
+  const libs = filterLibs.length ? filterLibs : ['通用词库', '行业词库'];
+  const groups = ctxCfgDraft.filter(it => it.type === 'group');
+  $('ctxMenuCfgList').innerHTML = `
+    <div style="font-size:13px;font-weight:600;margin-bottom:10px">添加菜单项</div>
+    <div style="margin-bottom:10px"><div style="font-size:12px;color:#888;margin-bottom:4px">词库：</div>
+      <select id="ctxCfgAddLib" onchange="ctxCfgAddLibChange()" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:13px">${libs.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}</select></div>
+    <div style="margin-bottom:10px"><div style="font-size:12px;color:#888;margin-bottom:4px">类目：</div>
+      <select id="ctxCfgAddCat" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:13px"></select></div>
+    <div style="margin-bottom:10px"><div style="font-size:12px;color:#888;margin-bottom:4px">菜单显示名（留空=词库·类目）：</div>
+      <input id="ctxCfgAddLabel" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:13px" placeholder="如：加入避坑词"></div>
+    <div style="margin-bottom:10px"><div style="font-size:12px;color:#888;margin-bottom:4px">加入位置：</div>
+      <select id="ctxCfgAddPos" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;font-size:13px">
+        <option value="">作为一级菜单项</option>
+        ${groups.map(it => `<option value="${ctxCfgDraft.indexOf(it)}">移入分组：${esc(it.label)}</option>`).join('')}
+      </select></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn btn-primary btn-sm" onclick="ctxCfgConfirmAdd()">确认添加</button>
+      <button class="btn btn-outline btn-sm" onclick="renderCtxMenuCfg()">返回</button>
+    </div>`;
+  await ctxCfgAddLibChange();
+}
+async function ctxCfgAddLibChange() {
+  const lib = $('ctxCfgAddLib').value;
+  try {
+    const r = await API('filter:list', { library: lib });
+    const cats = (r.cats || []).map(c => c.category);
+    $('ctxCfgAddCat').innerHTML = cats.map(c => `<option value="${esc(c)}">${esc(CATS[c] || c)}</option>`).join('') || '<option value="custom">自定义</option>';
+  } catch { $('ctxCfgAddCat').innerHTML = '<option value="custom">自定义</option>'; }
+}
+function ctxCfgConfirmAdd() {
+  const lib = $('ctxCfgAddLib').value;
+  const cat = $('ctxCfgAddCat').value;
+  const label = $('ctxCfgAddLabel').value.trim() || `${lib}·${CATS[cat] || cat}`;
+  const pos = $('ctxCfgAddPos').value;
+  const newItem = { id: 'item_' + Date.now(), label, type: 'action', library: lib, category: cat, visible: true };
+  if (pos !== '' && ctxCfgDraft[parseInt(pos)]) { ctxCfgDraft[parseInt(pos)].children.push(newItem); }
+  else { ctxCfgDraft.push(newItem); }
+  renderCtxMenuCfg();
+  toast('菜单项已添加（记得点保存）');
+}
+function ctxCfgReset() {
+  if (!confirm('恢复默认菜单配置？')) return;
+  ctxCfgDraft = JSON.parse(JSON.stringify(DEFAULT_CTX_MENU));
+  renderCtxMenuCfg();
+}
+function saveCtxMenuCfg() {
+  ctxMenuConfig = ctxCfgDraft;
+  persistCtxMenuConfig();
+  closeCtxMenuCfg();
+  toast('右键菜单配置已保存');
 }
 
 $('ctxMenu').addEventListener('click', e => {
@@ -2323,8 +2592,16 @@ $('ctxMenu').addEventListener('click', e => {
   const act = item.dataset.act;
   if (!act) return;
   if (act === 'newcat') { ctxNewCatMode(); return; }
+  if (act === 'cfg_menu') { hideCtxMenu(); openCtxMenuCfg(); return; }
+  if (act === 'copy_row') {
+    hideCtxMenu();
+    if (ctxRowKeyword) {
+      navigator.clipboard.writeText(ctxRowKeyword).then(() => toast('已复制：' + (ctxRowKeyword.length > 20 ? ctxRowKeyword.slice(0, 20) + '…' : ctxRowKeyword))).catch(() => toast('复制失败'));
+    }
+    return;
+  }
   hideCtxMenu();
-  handleCtxAction(act, item.dataset.cid, item.dataset.cat);
+  handleCtxAction(act, item.dataset.cid, item.dataset.cat, item.dataset.lib);
 });
 
 document.addEventListener('click', e => {
@@ -2339,23 +2616,17 @@ function splitCtxWords() {
   return ctxSelection.split(/[,，、\n\r\t]+/).map(s => s.trim()).filter(Boolean).slice(0, 50);
 }
 
-async function handleCtxAction(act, cid, cat) {
+async function handleCtxAction(act, cid, cat, lib) {
   const words = splitCtxWords();
   if (!words.length) return;
   try {
-    if (act === 'brand') {
-      const r = await API('filter:add', { words, category: 'brand', library: '通用词库' });
-      toast(`已将划词加入品牌词(通用库)（新增${r.added}条，${r.duplicates}条重复跳过）`);
-      loadStats(); loadStaging(); loadFilters();
-    } else if (act === 'general') {
-      const r = await API('filter:add', { words, category: cat || 'custom', library: '通用词库' });
-      toast(`已加入通用过滤词【${CATS[cat] || cat}】（新增${r.added}条）`);
-      loadStats(); loadStaging(); loadFilters();
-    } else if (act === 'industry') {
-      const catName = cid || '';
-      const r = await API('filter:add', { words, category: catName, library: '行业词库' });
-      toast(`已加入行业词库【${catName}】（新增${r.added}条）`);
-      loadStats(); loadStaging(); loadFilters();
+    if (act === 'filter_add') {
+      const library = lib || '通用词库';
+      const category = cat || cid || 'custom';
+      const r = await API('filter:add', { words, category, library });
+      const display = CATS[category] || category;
+      toast(`已加入【${library}·${display}】（新增${r.added}条，${r.duplicates}条重复跳过）`);
+      loadStats(); loadStaging(workPage); loadFilters();
     }
   } catch (e) { toast('添加失败: ' + e.message); }
 }
@@ -2382,7 +2653,7 @@ function ctxNewCatMode() {
       const fr = await API('filter:add', { words, category: name, library: lib });
       hideCtxMenu();
       toast(`已在【${lib}】创建类目【${name}】并加入 ${fr.added} 条词`);
-      loadStats(); loadStaging(); loadFilters();
+      loadStats(); loadStaging(workPage); loadFilters();
     } catch (e) { toast('创建失败: ' + e.message); }
   };
   $('ctxNewCatBtn').addEventListener('click', submit);
@@ -2891,6 +3162,9 @@ $('kwFilterPanel').innerHTML = sharedFilterHtml('kf');
 // 恢复上次关闭时的筛选状态
 restoreBaseFilterState('wf');
 restoreBaseFilterState('kf');
+// 恢复侧栏分组折叠状态（数据管理默认折叠）
+restoreSideGroup('dataMgrGroup');
+loadFieldTitles();
 refreshImportedColumns().then(() => {
   renderMetricFilters('wf');
   renderMetricFilters('kf');
