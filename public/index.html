@@ -5,10 +5,41 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>关键词管理器</title>
 <style>
+/* ===== 主题变量（5套配色，body[data-theme] 切换）===== */
+:root, body[data-theme="blue"] {
+  --primary:#2f54eb; --primary-dark:#1d39c4; --primary-light:#597ef7;
+  --primary-bg:#f0f5ff; --primary-bg2:#f6f9ff; --primary-border:#adc6ff; --primary-text:#1d39c4;
+  --header-grad:linear-gradient(135deg,#2f54eb,#597ef7); --bar-grad:linear-gradient(90deg,#597ef7,#2f54eb);
+  --primary-soft:rgba(47,84,235,.35); --primary-soft2:rgba(47,84,235,.5);
+}
+body[data-theme="orange"] {
+  --primary:#ff6e00; --primary-dark:#e56100; --primary-light:#ff9a4d;
+  --primary-bg:#fff3e8; --primary-bg2:#fff8f3; --primary-border:#ffd9b3; --primary-text:#c05e00;
+  --header-grad:linear-gradient(135deg,#ff6e00,#ff9a4d); --bar-grad:linear-gradient(90deg,#ff9a4d,#ff6e00);
+  --primary-soft:rgba(255,110,0,.35); --primary-soft2:rgba(255,110,0,.5);
+}
+body[data-theme="green"] {
+  --primary:#389e0d; --primary-dark:#237804; --primary-light:#73d13d;
+  --primary-bg:#f6ffed; --primary-bg2:#f9fff5; --primary-border:#b7eb8f; --primary-text:#237804;
+  --header-grad:linear-gradient(135deg,#389e0d,#73d13d); --bar-grad:linear-gradient(90deg,#73d13d,#389e0d);
+  --primary-soft:rgba(56,158,13,.35); --primary-soft2:rgba(56,158,13,.5);
+}
+body[data-theme="gray"] {
+  --primary:#595959; --primary-dark:#434343; --primary-light:#8c8c8c;
+  --primary-bg:#fafafa; --primary-bg2:#fcfcfc; --primary-border:#d9d9d9; --primary-text:#434343;
+  --header-grad:linear-gradient(135deg,#434343,#595959); --bar-grad:linear-gradient(90deg,#8c8c8c,#595959);
+  --primary-soft:rgba(89,89,89,.35); --primary-soft2:rgba(89,89,89,.5);
+}
+body[data-theme="brown"] {
+  --primary:#8d6e63; --primary-dark:#6d4c41; --primary-light:#a1887f;
+  --primary-bg:#faf5f3; --primary-bg2:#fdf9f7; --primary-border:#d7ccc8; --primary-text:#5d4037;
+  --header-grad:linear-gradient(135deg,#6d4c41,#8d6e63); --bar-grad:linear-gradient(90deg,#a1887f,#8d6e63);
+  --primary-soft:rgba(141,110,99,.35); --primary-soft2:rgba(141,110,99,.5);
+}
 * { margin:0; padding:0; box-sizing:border-box; }
 html, body { height:100%; overflow:hidden; }
 body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; color:#333; font-size:14px; display:flex; flex-direction:column; }
-.header { flex-shrink:0; background:linear-gradient(135deg,#ff6e00,#ff9a4d); color:#fff; padding:16px 28px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+.header { flex-shrink:0; background:var(--header-grad); color:#fff; padding:16px 28px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,.15); }
 .header h1 { font-size:20px; font-weight:600; }
 .header .stats { display:flex; gap:18px; font-size:12px; }
 .header .stats .s { text-align:center; }
@@ -16,13 +47,13 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .app-layout { display:flex; flex:1; min-height:0; }
 .sidebar { width:200px; flex-shrink:0; background:#fff; border-right:1px solid #eee; padding:10px 0; box-shadow:1px 0 4px rgba(0,0,0,.04); overflow-y:auto; }
 .side-item { padding:11px 20px; cursor:pointer; font-size:14px; color:#555; border-left:3px solid transparent; transition:.15s; user-select:none; }
-.side-item:hover { background:#fff3e8; color:#ff6e00; }
-.side-item.active { background:#fff3e8; color:#ff6e00; border-left-color:#ff6e00; font-weight:600; }
+.side-item:hover { background:var(--primary-bg); color:var(--primary); }
+.side-item.active { background:var(--primary-bg); color:var(--primary); border-left-color:var(--primary); font-weight:600; }
 .side-group-title { padding:14px 20px 6px; font-size:12px; color:#aaa; font-weight:600; letter-spacing:1px; }
 .side-lib-overview { display:flex; justify-content:space-between; padding:4px 20px 6px; font-size:11px; color:#bbb; }
 .side-sub { padding:9px 20px 9px 36px; cursor:pointer; font-size:13px; color:#777; border-left:3px solid transparent; transition:.15s; user-select:none; }
-.side-sub:hover { background:#fff3e8; color:#ff6e00; }
-.side-sub.active { background:#fff3e8; color:#ff6e00; border-left-color:#ff6e00; font-weight:600; }
+.side-sub:hover { background:var(--primary-bg); color:var(--primary); }
+.side-sub.active { background:var(--primary-bg); color:var(--primary); border-left-color:var(--primary); font-weight:600; }
 .main-content { flex:1; padding:14px; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
 .tab-pane { display:none; }
 .tab-pane.active { display:flex; flex-direction:column; flex:1; min-height:0; }
@@ -31,13 +62,13 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .card.fill { flex:1; min-height:0; display:flex; flex-direction:column; }
 .card-title { font-size:14px; font-weight:600; color:#555; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #f0f0f0; display:flex; justify-content:space-between; align-items:center; }
 /* 上传区（紧凑版，嵌入左侧面板） */
-.upload-compact { border:2px dashed #ffb37c; border-radius:10px; padding:14px 10px; text-align:center; cursor:pointer; transition:.2s; background:#fff; }
-.upload-compact:hover, .upload-compact.dragover { border-color:#ff6e00; background:#fff8f3; }
+.upload-compact { border:2px dashed var(--primary-light); border-radius:10px; padding:14px 10px; text-align:center; cursor:pointer; transition:.2s; background:#fff; }
+.upload-compact:hover, .upload-compact.dragover { border-color:var(--primary); background:var(--primary-bg2); }
 .upload-compact .icon { font-size:22px; }
 .upload-compact p { margin-top:2px; color:#888; font-size:12px; }
 .upload-compact .hint { font-size:11px; color:#bbb; margin-top:2px; }
 .file-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-.file-tag { background:#fff3e8; border:1px solid #ffd9b3; color:#c05e00; border-radius:6px; padding:3px 10px; font-size:12px; }
+.file-tag { background:var(--primary-bg); border:1px solid var(--primary-border); color:var(--primary-text); border-radius:6px; padding:3px 10px; font-size:12px; }
 /* 布局 */
 .work-layout { display:flex; gap:14px; align-items:stretch; flex:1; min-height:0; }
 .filter-panel { width:300px; flex-shrink:0; overflow-y:auto; }
@@ -50,15 +81,15 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .f-row input { width:50%; }
 .chk-group { display:flex; flex-wrap:wrap; gap:5px; }
 .inv-btn { cursor:pointer; font-size:10px; color:#999; margin-left:2px; user-select:none; }
-.inv-btn:hover { color:#ff6e00; }
+.inv-btn:hover { color:var(--primary); }
 /* 指标筛选下拉 */
 .metric-dd-display { padding:5px 8px; border:1px dashed #ccc; border-radius:4px; font-size:12px; cursor:pointer; color:#888; background:#fafafa; }
-.metric-dd-display:hover { border-color:#ff6e00; color:#ff6e00; }
+.metric-dd-display:hover { border-color:var(--primary); color:var(--primary); }
 .metric-dd-panel { position:fixed; background:#fff; border:1px solid #ddd; border-radius:4px; box-shadow:0 4px 12px rgba(0,0,0,.15); z-index:1000; box-sizing:border-box; }
 .metric-dd-search { width:100%; padding:6px 8px; border:none; border-bottom:1px solid #eee; font-size:12px; outline:none; box-sizing:border-box; }
 .metric-dd-opts { max-height:200px; overflow-y:auto; padding:4px 0; }
 .metric-dd-opt { display:flex; align-items:center; gap:4px; padding:5px 10px; font-size:12px; cursor:pointer; color:#555; }
-.metric-dd-opt:hover { background:#fff3e8; }
+.metric-dd-opt:hover { background:var(--primary-bg); }
 .metric-filter-row { margin-bottom:8px; padding:6px 8px; background:#fafafa; border-radius:6px; border:1px solid #f0f0f0; }
 .metric-filter-row > label { display:flex; align-items:center; justify-content:space-between; font-size:12px; color:#666; margin-bottom:4px; }
 .metric-filter-row .metric-del { cursor:pointer; color:#ccc; font-size:11px; }
@@ -69,23 +100,23 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .metric-filter-row .chk-group { gap:4px; }
 .metric-filter-row .chk-item { padding:2px 6px; font-size:11px; }
 .chk-item { display:flex; align-items:center; gap:3px; background:#f7f7f7; border:1px solid #e8e8e8; border-radius:6px; padding:3px 8px; font-size:12px; cursor:pointer; }
-.chk-item input { accent-color:#ff6e00; width:auto; margin:0; }
-.metric-dd-opt input { width:auto; margin:0; accent-color:#ff6e00; }
-.chk-item.active { background:#fff3e8; border-color:#ffd9b3; color:#c05e00; }
+.chk-item input { accent-color:var(--primary); width:auto; margin:0; }
+.metric-dd-opt input { width:auto; margin:0; accent-color:var(--primary); }
+.chk-item.active { background:var(--primary-bg); border-color:var(--primary-border); color:var(--primary-text); }
 /* 按钮 */
 .btn { display:inline-block; border:none; border-radius:6px; padding:8px 16px; font-size:13px; cursor:pointer; font-family:inherit; transition:.2s; }
-.btn-primary { background:#ff6e00; color:#fff; }
-.btn-primary:hover { background:#e56100; }
+.btn-primary { background:var(--primary); color:#fff; }
+.btn-primary:hover { background:var(--primary-dark); }
 .btn-primary:disabled { background:#ccc; cursor:not-allowed; }
-.btn-outline { background:#fff; border:1px solid #ff9a4d; color:#ff6e00; }
-.btn-outline:hover { background:#fff8f3; }
+.btn-outline { background:#fff; border:1px solid var(--primary-light); color:var(--primary); }
+.btn-outline:hover { background:var(--primary-bg2); }
 .btn-danger { background:#fff; border:1px solid #ff4d4f; color:#ff4d4f; }
 .btn-danger:hover { background:#fff1f0; }
 .btn-sm { padding:4px 10px; font-size:12px; }
 /* 统计条 */
 .stat-bar { display:flex; gap:16px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
 .stat-item { font-size:13px; color:#888; }
-.stat-item b { font-size:20px; color:#ff6e00; margin-left:4px; }
+.stat-item b { font-size:20px; color:var(--primary); margin-left:4px; }
 .stat-item.ghost b { color:#999; }
 .stat-item.danger b { color:#ff4d4f; }
 /* 表格 */
@@ -93,15 +124,15 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 table { width:100%; border-collapse:collapse; }
 thead th { background:#fafafa; padding:8px 10px; text-align:left; font-size:12px; color:#666; font-weight:600; border-bottom:1px solid #eee; cursor:pointer; white-space:nowrap; position:sticky; top:0; z-index:1; }
 thead th:hover { background:#f0f0f0; }
-.sort-ind { color:#ff6e00; font-size:10px; }
+.sort-ind { color:var(--primary); font-size:10px; }
 .col-rs { position:absolute; right:0; top:0; width:6px; height:100%; cursor:col-resize; z-index:5; }
-.col-rs:hover { background:rgba(255,110,0,.35); }
-.col-rs.dragging { background:rgba(255,110,0,.5); }
+.col-rs:hover { background:var(--primary-soft); }
+.col-rs.dragging { background:var(--primary-soft2); }
 tbody td { padding:7px 10px; border-bottom:1px solid #f5f5f5; font-size:13px; }
 tbody tr:hover { background:#fffaf5; }
 .kw-cell { font-weight:500; }
 .tag-badge { display:inline-block; background:#e8f4ff; color:#1890ff; border-radius:4px; padding:1px 6px; font-size:11px; margin-right:3px; }
-.tag-badge.orange { background:#fff3e8; color:#fa8c16; }
+.tag-badge.orange { background:var(--primary-bg); color:var(--primary-light); }
 .tag-badge.green { background:#e6ffed; color:#52c41a; }
 .tag-badge.purple { background:#f9f0ff; color:#722ed1; }
 .comp-high { color:#f5222d; font-weight:600; }
@@ -118,11 +149,11 @@ tbody tr:hover { background:#fffaf5; }
 /* 分页 */
 .pager { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px; }
 .pager button { border:1px solid #ddd; background:#fff; border-radius:6px; padding:4px 12px; cursor:pointer; font-size:13px; font-family:inherit; }
-.pager button:hover:not(:disabled) { border-color:#ff6e00; color:#ff6e00; }
+.pager button:hover:not(:disabled) { border-color:var(--primary); color:var(--primary); }
 .pager button:disabled { color:#ccc; cursor:not-allowed; }
 .pager .info { font-size:12px; color:#888; }
 .pager select { border:1px solid #ddd; background:#fff; border-radius:6px; padding:3px 6px; font-size:12px; font-family:inherit; cursor:pointer; }
-.pager select:focus { outline:none; border-color:#ff6e00; }
+.pager select:focus { outline:none; border-color:var(--primary); }
 /* 弹窗 */
 .modal-mask { display:none; position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:100; justify-content:center; align-items:center; }
 .modal-mask.show { display:flex; }
@@ -142,9 +173,9 @@ tbody tr:hover { background:#fffaf5; }
 .word-item:hover { background:#fffaf5; }
 .word-item .del { color:#ff4d4f; cursor:pointer; font-size:16px; }
 .word-item .del:hover { font-weight:bold; }
-.word-item .wcheck { accent-color:#ff6e00; cursor:pointer; flex-shrink:0; }
+.word-item .wcheck { accent-color:var(--primary); cursor:pointer; flex-shrink:0; }
 .word-item .wtext { flex:1; padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.word-item.selected { background:#fff3e8; }
+.word-item.selected { background:var(--primary-bg); }
 .word-toolbar { display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
 .word-toolbar .wt-count { font-size:12px; color:#888; margin-left:auto; }
 /* 列设置弹窗 */
@@ -152,8 +183,8 @@ tbody tr:hover { background:#fffaf5; }
 .col-pop { position:absolute; top:100%; right:0; margin-top:4px; background:#fff; border:1px solid #e0e0e0; border-radius:8px; box-shadow:0 4px 20px rgba(0,0,0,.18); padding:8px 4px; min-width:240px; z-index:200; max-height:380px; overflow-y:auto; }
 .col-pop label { display:flex; align-items:center; gap:6px; padding:4px 12px; font-size:12px; color:#555; cursor:pointer; white-space:nowrap; }
 .col-pop label > span { overflow:hidden; text-overflow:ellipsis; max-width:120px; }
-.col-pop label:hover { background:#fff3e8; }
-.col-pop input { accent-color:#ff6e00; }
+.col-pop label:hover { background:var(--primary-bg); }
+.col-pop input { accent-color:var(--primary); }
 .col-pop input:disabled { cursor:not-allowed; }
 .col-pop .col-pop-tip { font-size:11px; color:#bbb; padding:2px 12px 6px; border-bottom:1px solid #f0f0f0; margin-bottom:4px; }
 /* 导入向导列映射行 */
@@ -166,30 +197,30 @@ tbody tr:hover { background:#fffaf5; }
 .wiz-map-header { min-width:100px; max-width:140px; font-size:13px; font-weight:600; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wiz-map-arrow { color:#bbb; font-size:12px; flex-shrink:0; }
 .wiz-map-sel { flex:1; padding:5px 8px; border:1px solid #ddd; border-radius:4px; font-size:12px; font-family:inherit; background:#fff; max-width:220px; }
-.wiz-map-newfield { width:130px; padding:5px 8px; border:1px solid #ff6e00; border-radius:4px; font-size:12px; font-family:monospace; color:#ff6e00; background:#fff8f3; }
+.wiz-map-newfield { width:130px; padding:5px 8px; border:1px solid var(--primary); border-radius:4px; font-size:12px; font-family:monospace; color:var(--primary); background:var(--primary-bg2); }
 /* 可搜索字段下拉 */
 .wiz-field-dd { position:relative; flex:1; max-width:220px; }
 .wiz-field-display { padding:5px 8px; border:1px solid #ddd; border-radius:4px; font-size:12px; background:#fff; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:4px; }
-.wiz-field-display:hover { border-color:#ff6e00; }
+.wiz-field-display:hover { border-color:var(--primary); }
 .wiz-field-panel { position:absolute; top:100%; left:0; right:-60px; margin-top:2px; background:#fff; border:1px solid #ddd; border-radius:4px; box-shadow:0 4px 12px rgba(0,0,0,.15); z-index:50; min-width:200px; }
 .wiz-field-search { width:100%; padding:6px 8px; border:none; border-bottom:1px solid #eee; font-size:12px; outline:none; }
 .wiz-field-opts { max-height:220px; overflow-y:auto; }
 .wiz-field-opt { padding:6px 10px; font-size:12px; cursor:pointer; color:#555; }
-.wiz-field-opt:hover { background:#fff3e8; }
-.wiz-field-opt.selected { background:#fff3e8; color:#ff6e00; font-weight:600; }
+.wiz-field-opt:hover { background:var(--primary-bg); }
+.wiz-field-opt.selected { background:var(--primary-bg); color:var(--primary); font-weight:600; }
 .wiz-field-group { padding:4px 10px 2px; font-size:10px; color:#bbb; background:#fafafa; }
 .cat-tabs { display:flex; gap:4px; margin-bottom:12px; flex-wrap:wrap; }
 .cat-tab { padding:4px 12px; border-radius:6px; font-size:12px; cursor:pointer; background:#f7f7f7; border:1px solid #e8e8e8; }
-.cat-tab.active { background:#ff6e00; color:#fff; border-color:#ff6e00; }
+.cat-tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
 .cat-tab.cat-off { opacity:.45; text-decoration:line-through; }
-.cat-tab input { accent-color:#ff6e00; margin-right:3px; cursor:pointer; }
+.cat-tab input { accent-color:var(--primary); margin-right:3px; cursor:pointer; }
 .cat-del { color:#ff4d4f; cursor:pointer; font-size:11px; margin-left:4px; }
 .cat-del:hover { font-weight:bold; }
 /* 右键划词菜单 */
 .ctx-menu { position:fixed; display:none; background:#fff; border:1px solid #e0e0e0; border-radius:8px; box-shadow:0 4px 20px rgba(0,0,0,.18); padding:5px 0; min-width:190px; z-index:300; font-size:13px; user-select:none; }
 .ctx-menu.show { display:block; }
 .ctx-item { padding:7px 18px; cursor:pointer; position:relative; white-space:nowrap; color:#444; }
-.ctx-item:hover { background:#fff3e8; color:#ff6e00; }
+.ctx-item:hover { background:var(--primary-bg); color:var(--primary); }
 .ctx-item.has-sub { display:flex; justify-content:space-between; align-items:center; }
 .ctx-arrow { font-size:9px; color:#bbb; margin-left:20px; }
 .ctx-sub { display:none; position:absolute; left:100%; top:-5px; background:#fff; border:1px solid #e0e0e0; border-radius:8px; box-shadow:0 4px 20px rgba(0,0,0,.18); padding:5px 0; min-width:150px; }
@@ -197,10 +228,10 @@ tbody tr:hover { background:#fffaf5; }
 .ctx-item.has-sub:hover > .ctx-sub { display:block; }
 .ctx-sep { height:1px; background:#f0f0f0; margin:4px 8px; }
 .ctx-empty { padding:7px 18px; color:#ccc; font-size:12px; }
-.ctx-new { color:#ff6e00; }
+.ctx-new { color:var(--primary); }
 .ctx-input-row { padding:8px 12px; display:flex; gap:6px; align-items:center; }
 .ctx-input-row input { border:1px solid #ddd; border-radius:4px; padding:5px 8px; font-size:12px; width:140px; font-family:inherit; }
-.ctx-input-row input:focus { outline:none; border-color:#ff6e00; }
+.ctx-input-row input:focus { outline:none; border-color:var(--primary); }
 .ctx-tip { padding:6px 14px; font-size:12px; color:#888; border-bottom:1px solid #f0f0f0; margin-bottom:4px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* 自定义表头配置 */
 .hdr-section-title { font-size:13px; font-weight:600; color:#555; margin:14px 0 8px; padding-bottom:6px; border-bottom:1px solid #f0f0f0; }
@@ -208,27 +239,27 @@ tbody tr:hover { background:#fffaf5; }
 .hdr-row { display:flex; align-items:center; gap:8px; padding:7px 12px; border-bottom:1px solid #f5f5f5; font-size:13px; cursor:grab; background:#fff; }
 .hdr-row:last-child { border-bottom:none; }
 .hdr-row.dragging { opacity:.4; }
-.hdr-row.drag-over { border-top:2px solid #ff6e00; }
+.hdr-row.drag-over { border-top:2px solid var(--primary); }
 .hdr-row .grip { color:#ccc; font-size:14px; cursor:grab; user-select:none; }
 .hdr-row .field-name { color:#888; font-size:12px; min-width:90px; }
 .hdr-row input[type="text"] { flex:1; border:1px solid #ddd; border-radius:4px; padding:4px 8px; font-size:12px; font-family:inherit; }
-.hdr-row input[type="text"]:focus { outline:none; border-color:#ff6e00; }
-.hdr-row input[type="checkbox"] { accent-color:#ff6e00; }
+.hdr-row input[type="text"]:focus { outline:none; border-color:var(--primary); }
+.hdr-row input[type="checkbox"] { accent-color:var(--primary); }
 /* 模板管理 */
 .model-layout { display:flex; gap:14px; flex:1; min-height:0; }
 .model-list-panel { width:200px; flex-shrink:0; overflow-y:auto; border:1px solid #f0f0f0; border-radius:8px; padding:8px; }
 .model-item { display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-radius:6px; cursor:pointer; font-size:13px; color:#555; margin-bottom:4px; transition:.15s; }
-.model-item:hover { background:#fff3e8; }
-.model-item.active { background:#fff3e8; color:#ff6e00; font-weight:600; }
+.model-item:hover { background:var(--primary-bg); }
+.model-item.active { background:var(--primary-bg); color:var(--primary); font-weight:600; }
 .model-item .del { color:#ff4d4f; cursor:pointer; font-size:14px; margin-left:6px; }
 .model-item .del:hover { font-weight:bold; }
 .model-edit-panel { flex:1; min-width:0; overflow-y:auto; }
 .model-edit-head { display:flex; gap:8px; align-items:center; margin-bottom:14px; }
 .model-edit-head input { border:1px solid #ddd; border-radius:6px; padding:6px 10px; font-size:13px; font-family:inherit; max-width:240px; }
-.model-edit-head input:focus { outline:none; border-color:#ff6e00; }
+.model-edit-head input:focus { outline:none; border-color:var(--primary); }
 .add-col-row { display:flex; gap:8px; align-items:center; margin:10px 0; flex-wrap:wrap; }
 .add-col-row select, .add-col-row input { border:1px solid #ddd; border-radius:6px; padding:5px 8px; font-size:12px; font-family:inherit; }
-.add-col-row select:focus, .add-col-row input:focus { outline:none; border-color:#ff6e00; }
+.add-col-row select:focus, .add-col-row input:focus { outline:none; border-color:var(--primary); }
 .hdr-row .field-sel { border:1px solid #eee; border-radius:4px; padding:3px 4px; font-size:11px; color:#888; background:#fafafa; min-width:80px; }
 .hdr-row .del-col { color:#ff4d4f; cursor:pointer; font-size:14px; margin-left:4px; }
 .hdr-row .del-col:hover { font-weight:bold; }
@@ -238,7 +269,7 @@ tbody tr:hover { background:#fffaf5; }
 .bar-row { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
 .bar-label { width:90px; font-size:12px; color:#666; text-align:right; flex-shrink:0; }
 .bar-track { flex:1; height:22px; background:#f5f5f5; border-radius:4px; overflow:hidden; }
-.bar-fill { height:100%; background:linear-gradient(90deg,#ff9a4d,#ff6e00); border-radius:4px; min-width:2px; transition:width .4s; }
+.bar-fill { height:100%; background:var(--bar-grad); border-radius:4px; min-width:2px; transition:width .4s; }
 .bar-val { width:60px; font-size:12px; color:#888; flex-shrink:0; }
 .chart-empty { color:#bbb; font-size:13px; padding:20px; text-align:center; }
 
@@ -271,6 +302,16 @@ tbody tr:hover { background:#fffaf5; }
       <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
       <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
       <div class="side-sub" onclick="openCompareLibs()">⚖️ 库间对比</div>
+    </div>
+    <div style="padding:10px 16px;border-top:1px solid #f0f0f0;margin-top:8px">
+      <div style="font-size:11px;color:#aaa;margin-bottom:6px">界面主题</div>
+      <select id="themeSel" onchange="applyTheme(this.value)" style="width:100%;padding:5px 6px;border:1px solid #ddd;border-radius:6px;font-size:12px;background:#fff;cursor:pointer">
+        <option value="blue">靛蓝商务（沉稳）</option>
+        <option value="orange">经典橙（原配色）</option>
+        <option value="green">墨绿雅致</option>
+        <option value="gray">深灰极简</option>
+        <option value="brown">暖棕低调</option>
+      </select>
     </div>
   </div>
   <div class="main-content">
@@ -310,7 +351,7 @@ tbody tr:hover { background:#fffaf5; }
           <div class="stat-item">保留 <b id="wStatKeep">0</b></div>
           <div class="stat-item danger">排除 <b id="wStatExcl">0</b></div>
           <div class="stat-item ghost">当前结果 <b id="wStatResult">0</b></div>
-          <div class="stat-item" id="wSelItem" style="display:none">已选 <b id="wSelCount" style="color:#ff6e00">0</b></div>
+          <div class="stat-item" id="wSelItem" style="display:none">已选 <b id="wSelCount" style="color:var(--primary)">0</b></div>
           <div class="col-settings-wrap" style="margin-left:auto">
             <button class="btn btn-outline btn-sm" onclick="toggleColPop('work')">⚙ 列设置</button>
             <div class="col-pop" id="workColPop" style="display:none"></div>
@@ -365,7 +406,7 @@ tbody tr:hover { background:#fffaf5; }
           <div class="stat-item ghost">当前词库：<b id="kStatLib">通用库</b></div>
           <div class="stat-item ghost">当前结果 <b id="kStatResult">0</b></div>
           <div class="stat-item" id="kExcludedItem" style="display:none;cursor:pointer;color:#ff4d4f" onclick="openExcludedKw()" title="查看被过滤词命中后转移的已入库词">被过滤词 <b id="kExcludedCount">0</b></div>
-          <div class="stat-item" id="kSelItem" style="display:none">已选 <b id="kSelCount" style="color:#ff6e00">0</b></div>
+          <div class="stat-item" id="kSelItem" style="display:none">已选 <b id="kSelCount" style="color:var(--primary)">0</b></div>
           <div class="col-settings-wrap" style="margin-left:auto">
             <button class="btn btn-outline btn-sm" onclick="toggleColPop('kw')">⚙ 列设置</button>
             <div class="col-pop" id="kwColPop" style="display:none"></div>
@@ -395,7 +436,7 @@ tbody tr:hover { background:#fffaf5; }
   <!-- ===== 过滤词库（统一页面，按库切换） ===== -->
   <div id="tab-filter" class="tab-pane">
     <div class="card fill">
-      <div class="card-title">过滤词库 · <span id="filterCurLib" style="color:#ff6e00"></span> <span id="filterCount" style="font-size:12px;color:#aaa;font-weight:400"></span></div>
+      <div class="card-title">过滤词库 · <span id="filterCurLib" style="color:var(--primary)"></span> <span id="filterCount" style="font-size:12px;color:#aaa;font-weight:400"></span></div>
       <div class="cat-tabs" id="filterCatTabs"></div>
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <input id="newCatInput" placeholder="新建类目名称..." style="flex:1;max-width:300px;border:1px solid #ddd;border-radius:6px;padding:6px 10px;font-size:13px">
@@ -416,6 +457,7 @@ tbody tr:hover { background:#fffaf5; }
       </div>
       <input type="file" id="filterImportInput" multiple accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFilterImportFiles(this.files)">
       <div class="word-list" id="filterList"></div>
+      <div class="pager" id="filterPager"></div>
     </div>
   </div>
 
@@ -601,7 +643,7 @@ tbody tr:hover { background:#fffaf5; }
   <div class="modal" style="width:780px">
     <div class="modal-head">🚫 被过滤词 <span id="exKwTotalHead" style="font-size:12px;color:#aaa;font-weight:400"></span> <span class="close" onclick="closeExcludedKw()">✕</span></div>
     <div class="modal-body" style="overflow-y:auto">
-      <div style="font-size:12px;color:#888;margin-bottom:8px">已入库词命中过滤词后自动转移至此（不删除原数据）。恢复后的词将<span style="color:#ff6e00">豁免过滤词排除</span>，不再被自动转移。</div>
+      <div style="font-size:12px;color:#888;margin-bottom:8px">已入库词命中过滤词后自动转移至此（不删除原数据）。恢复后的词将<span style="color:var(--primary)">豁免过滤词排除</span>，不再被自动转移。</div>
       <div style="display:flex;gap:8px;margin-bottom:10px;align-items:center">
         <input id="exKwSearch" placeholder="搜索关键词..." style="flex:1;padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px" oninput="debounceExKwSearch()">
         <button class="btn btn-outline btn-sm" onclick="selectAllExKw(this)">全选</button>
@@ -915,7 +957,7 @@ async function doImport(fileData, columnMapping, sourcePlatform) {
 
 /* ===== 每页条数设置（自动适应屏幕 / 手动指定）===== */
 const PAGE_SIZE_OPTS = ['auto', '20', '50', '100', '200', '500'];
-const pageSettings = { work: 'auto', keywords: 'auto', brand: 'auto' };
+const pageSettings = { work: 'auto', keywords: 'auto', brand: 'auto', filter: 'auto' };
 
 // 自动模式：根据窗口可见区域高度计算
 function calcAutoPageSize(type) {
@@ -936,6 +978,7 @@ function onPageSizeChange(key, val) {
   pageSettings[key] = val;
   if (key === 'work') loadStaging(1);
   else if (key === 'keywords') loadKeywords(1);
+  else if (key === 'filter') loadFilters();
 }
 
 /* ===== 共享筛选面板（暂存表与已入库关键词标准统一，后续改动只改这里） ===== */
@@ -1269,11 +1312,11 @@ function renderFilterLibOptions(pf) {
     const cats = lib.cats || [];
     const enabledCount = cats.filter(c => c.enabled).length;
     const catRows = cats.map(cat => `<label style="display:flex;align-items:center;gap:6px;padding:3px 8px 3px 26px;font-size:11px;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
-      <input type="checkbox" data-lib="${esc(lib.name)}" value="${esc(cat.name)}" ${cat.enabled ? 'checked' : ''} style="accent-color:#ff6e00" onchange="onFilterCatToggle(this)">
+      <input type="checkbox" data-lib="${esc(lib.name)}" value="${esc(cat.name)}" ${cat.enabled ? 'checked' : ''} style="accent-color:var(--primary)" onchange="onFilterCatToggle(this)">
       <span>${esc(cat.name)}</span></label>`).join('');
     return `<div style="border-bottom:1px solid #f5f5f5;padding:2px 0">
       <label style="display:flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px;font-weight:600;cursor:pointer;border-radius:4px" onmouseover="this.style.background='#fff7f0'" onmouseout="this.style.background=''">
-      <input type="checkbox" data-lib-group="${esc(lib.name)}" style="accent-color:#ff6e00" onchange="onFilterLibGroupToggle(this)">
+      <input type="checkbox" data-lib-group="${esc(lib.name)}" style="accent-color:var(--primary)" onchange="onFilterLibGroupToggle(this)">
       <span>${esc(lib.name)}</span></label>
       ${catRows || '<div style="padding:2px 8px 4px 26px;color:#ccc;font-size:11px">（无类目）</div>'}</div>`;
   }).join('') || '<div style="padding:10px;color:#bbb;font-size:12px">暂无过滤词库</div>';
@@ -1966,7 +2009,7 @@ async function loadExcludedKw() {
     const r = await API('excluded:list', { page: exKwPage, limit: 100, keyword: $('exKwSearch').value.trim() });
     $('exKwTotalHead').textContent = `共 ${r.total} 条`;
     $('exKwBody').innerHTML = r.rows.map(row => `<tr>
-      <td><input type="checkbox" class="exkw-check" value="${row.id}" style="accent-color:#ff6e00" onchange="updateExKwSelInfo()"></td>
+      <td><input type="checkbox" class="exkw-check" value="${row.id}" style="accent-color:var(--primary)" onchange="updateExKwSelInfo()"></td>
       <td>${esc(row.keyword)}</td>
       <td>${esc(row.library || '')}</td>
       <td>${esc(catDisplay(row.category))}</td>
@@ -2237,20 +2280,26 @@ async function confirmPromoteLib() {
   } catch (e) { toast('入库失败: ' + e.message); }
 }
 
-// ===== 通用迁移弹窗（类目级迁移：同库类目间/跨库，目标类目必填） =====
-let moveType = null, moveSrcLib = null, moveSrcCat = null;
+// ===== 通用迁移弹窗（有勾选迁选中，无勾选整库/类目对倒，目标类目必填） =====
+let moveType = null, moveSrcLib = null, moveSrcCat = null, moveIds = null;
 function showMoveDialog(type) {
   moveType = type;
   const isFilter = type === 'filter';
   moveSrcLib = isFilter ? curFilterLibrary : curKwLibrary;
   moveSrcCat = isFilter ? curFilterCat : curKwCat; // null/'' = 全部（整库）
   if (!moveSrcLib) { toast('请先选择要迁移的词库'); return; }
+  // 有勾选→迁选中的；无勾选→整库/类目对倒
+  moveIds = isFilter
+    ? [...document.querySelectorAll('.wcheck-filter:checked')].map(c => +c.value)
+    : [...document.querySelectorAll('.kw-check:checked')].map(c => +c.value);
+  if (!moveIds.length) moveIds = null;
   const libs = isFilter ? filterLibs : kwLibraries;
   if (!libs.length) { toast('没有可用词库'); return; }
   const srcCatDisplay = moveSrcCat ? catDisplay(moveSrcCat) : '全部类目';
+  const srcLabel = moveIds ? `选中的 ${moveIds.length} 条` : `${moveSrcLib} · ${srcCatDisplay}`;
   $('moveDialogTitle').textContent = isFilter ? '迁移过滤词' : '迁移关键词';
-  $('moveDialogTip').textContent = `将「${moveSrcLib} · ${srcCatDisplay}」的${isFilter ? '过滤词' : '关键词'}迁移到：`;
-  $('moveSrcLib').textContent = `${moveSrcLib} · ${srcCatDisplay}`;
+  $('moveDialogTip').textContent = `将${srcLabel}${isFilter ? '过滤词' : '关键词'}迁移到：`;
+  $('moveSrcLib').textContent = srcLabel;
   // 目标库含源库（支持同库类目间迁移），默认选源库
   $('moveLibSel').innerHTML = libs.map(l => `<option value="${esc(l)}" ${l === moveSrcLib ? 'selected' : ''}>${esc(l)}</option>`).join('');
   $('moveNewCatInput').value = '';
@@ -2284,21 +2333,22 @@ async function confirmMoveDialog() {
   if (!category) category = $('moveCatSel').value || '';
   if (!category) { toast('必须选择或新建目标类目'); return; }
   const isFilter = moveType === 'filter';
-  const srcCatDisplay = moveSrcCat ? catDisplay(moveSrcCat) : '全部类目';
   const dstCatDisplay = catDisplay(category);
-  if (library === moveSrcLib && moveSrcCat === category) { toast('源类目与目标类目相同'); return; }
-  if (!confirm(`确定将「${moveSrcLib} · ${srcCatDisplay}」的${isFilter ? '过滤词' : '关键词'}迁移到「${library} · ${dstCatDisplay}」吗？`)) return;
+  const srcLabel = moveIds ? `选中的 ${moveIds.length} 条` : `${moveSrcLib} · ${moveSrcCat ? catDisplay(moveSrcCat) : '全部类目'}`;
+  if (!moveIds && library === moveSrcLib && moveSrcCat === category) { toast('源类目与目标类目相同'); return; }
+  if (!confirm(`确定将${srcLabel}${isFilter ? '过滤词' : '关键词'}迁移到「${library} · ${dstCatDisplay}」吗？`)) return;
   $('moveDialogMask').classList.remove('show');
   try {
-    const params = { fromLibrary: moveSrcLib, library, category };
-    if (moveSrcCat) params.fromCategory = moveSrcCat;
+    let params;
+    if (moveIds) params = { ids: moveIds, library, category };
+    else { params = { fromLibrary: moveSrcLib, library, category }; if (moveSrcCat) params.fromCategory = moveSrcCat; }
     if (isFilter) {
       const r = await API('filter:move', params);
       toast(`已将 ${r.moved} 条过滤词迁移到「${library} · ${dstCatDisplay}」`);
       loadStats(); loadFilters(); loadStaging(); refreshFilterLibraries();
     } else {
       const r = await API('keywords:move', params);
-      toast(`已将 ${r.moved} 条关键词迁移到「${library} · ${dstCatDisplay}」`);
+      toast(`已将 ${r.moved || moveIds.length} 条关键词迁移到「${library} · ${dstCatDisplay}」`);
       refreshKwLibraries(); loadKeywords(1);
     }
   } catch (e) { toast('迁移失败: ' + e.message); }
@@ -2375,7 +2425,7 @@ async function exportCSV(modelId, ids) {
 function editNote(td) {
   const id = td.dataset.id;
   const old = td.textContent.trim() === '双击添加' ? '' : td.textContent.trim();
-  td.innerHTML = `<input class="note-edit" value="${esc(old)}" style="width:120px;border:1px solid #ff9a4d;border-radius:4px;padding:3px 6px;font-size:12px;font-family:inherit">`;
+  td.innerHTML = `<input class="note-edit" value="${esc(old)}" style="width:120px;border:1px solid var(--primary-light);border-radius:4px;padding:3px 6px;font-size:12px;font-family:inherit">`;
   const input = td.querySelector('input');
   input.focus(); input.select();
   const save = async () => {
@@ -2510,7 +2560,7 @@ async function runDedupCheck() {
   try {
     const r = await API('keywords:dedupCheck');
     if (!r.rows.length) { $('dedupBody').innerHTML = '<div style="color:#52c41a;text-align:center;padding:30px">✓ 没有跨库重复词</div>'; return; }
-    let html = `<div style="font-size:13px;color:#555;margin-bottom:10px">发现 <b style="color:#ff6e00">${r.dupWordCount}</b> 个词出现在多个词库（共 ${r.dupRowCount} 条记录）</div>`;
+    let html = `<div style="font-size:13px;color:#555;margin-bottom:10px">发现 <b style="color:var(--primary)">${r.dupWordCount}</b> 个词出现在多个词库（共 ${r.dupRowCount} 条记录）</div>`;
     html += r.rows.map(x => `
       <div style="border:1px solid #f0f0f0;border-radius:6px;padding:8px 10px;margin-bottom:6px">
         <div class="kw-cell" style="font-size:13px">${esc(x.keyword)}</div>
@@ -2570,7 +2620,7 @@ async function runCompareLibs() {
       </div>` : '';
     $('cmpBody').innerHTML =
       `<div style="font-size:12px;color:#888;margin-bottom:10px">${esc(libA)}（${r.cntA}词） vs ${esc(libB)}（${r.cntB}词）${r.truncated ? ' · 仅显示前500条' : ''}</div>` +
-      block(`仅「${libA}」有`, r.onlyA, '#ff6e00') +
+      block(`仅「${libA}」有`, r.onlyA, 'var(--primary)') +
       block(`仅「${libB}」有`, r.onlyB, '#1890ff') +
       block('两库共有', r.common, '#52c41a');
   } catch (e) { $('cmpBody').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">对比失败: ' + esc(e.message) + '</div>'; }
@@ -2665,24 +2715,16 @@ async function loadFilters() {
     </span>`;
   }).join('') : '<span style="color:#bbb;font-size:12px">该库暂无类目，请先在下方新建</span>';
   // P6-arch: 按当前类目分页查词（后端过滤+分页，不再前端全量过滤）
-  if (!curFilterCat) { $('filterList').innerHTML = '<div class="empty-state" style="padding:30px">请先选择或创建类目</div>'; updateWordSelCount('filter'); return; }
-  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat, page: filterPage, pageSize: 200 });
-  const curCat = filterCatsCache.find(c => c.category === curFilterCat);
-  const totalPages = Math.max(1, Math.ceil(r.total / r.pageSize));
-  const pager = r.total > r.pageSize ? `<div style="display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;font-size:12px;color:#888">
-    <button class="btn btn-outline btn-sm" ${filterPage <= 1 ? 'disabled' : ''} onclick="filterGoPage(${filterPage - 1})">上一页</button>
-    <span>${filterPage} / ${totalPages} 页（共 ${r.total} 条）</span>
-    <button class="btn btn-outline btn-sm" ${filterPage >= totalPages ? 'disabled' : ''} onclick="filterGoPage(${filterPage + 1})">下一页</button>
-    <input type="number" min="1" max="${totalPages}" value="${filterPage}" style="width:52px" onkeydown="if(event.key==='Enter')filterGoPage(+this.value)">
-  </div>` : (r.total ? `<div style="text-align:center;padding:4px;font-size:11px;color:#bbb">共 ${r.total} 条</div>` : '');
+  if (!curFilterCat) { $('filterList').innerHTML = '<div class="empty-state" style="padding:30px">请先选择或创建类目</div>'; $('filterPager').innerHTML = ''; updateWordSelCount('filter'); return; }
+  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat, page: filterPage, pageSize: getPageSize('filter', 'wordlist') });
   $('filterList').innerHTML = r.rows.map(w => `<div class="word-item">
     <input type="checkbox" class="wcheck-filter" value="${w.id}" onchange="updateWordSelCount('filter')">
     <span class="wtext">${esc(w.word)}</span>
     <span class="del" onclick="delFilterWord(${w.id})">✕</span>
-  </div>`).join('') + pager || `<div class="empty-state" style="padding:30px">该类目暂无过滤词</div>`;
+  </div>`).join('') || `<div class="empty-state" style="padding:30px">该类目暂无过滤词</div>`;
+  renderPager($('filterPager'), filterPage, r.total, r.pageSize, loadFilters, 'filter');
   updateWordSelCount('filter');
 }
-function filterGoPage(pg) { filterPage = Math.max(1, pg); loadFilters(); }
 function switchFilterCat(cat) { curFilterCat = cat; filterPage = 1; loadFilters(); }
 async function toggleCat(cat, enabled) {
   try {
@@ -3394,7 +3436,7 @@ async function openModelPick(type, ids) {
   pickedModelId = modelsCache[0].id;
   $('modelPickList').innerHTML = modelsCache.map(m =>
     `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #eee;border-radius:6px;margin-bottom:6px;cursor:pointer">
-      <input type="radio" name="pickModel" value="${m.id}" ${m.id === pickedModelId ? 'checked' : ''} style="accent-color:#ff6e00" onchange="pickedModelId=${m.id}">
+      <input type="radio" name="pickModel" value="${m.id}" ${m.id === pickedModelId ? 'checked' : ''} style="accent-color:var(--primary)" onchange="pickedModelId=${m.id}">
       <span>${esc(m.name)}</span>
       <span style="color:#bbb;font-size:11px;margin-left:auto">${m.columns.length}列</span>
     </label>`
@@ -3547,10 +3589,24 @@ async function confirmImportWizard() {
 function cancelImportWizard() { $('importWizardMask').classList.remove('show'); toast('已取消导入'); }
 
 /* ===== 初始化 ===== */
+// 主题切换（CSS变量，5套配色，localStorage持久化）
+function applyTheme(name) {
+  document.body.dataset.theme = name;
+  try { localStorage.setItem('app_theme', name); } catch {}
+  const sel = $('themeSel');
+  if (sel) sel.value = name;
+}
+(function initTheme() {
+  let t = 'blue';
+  try { t = localStorage.getItem('app_theme') || 'blue'; } catch {}
+  applyTheme(t);
+})();
+
 // 窗口尺寸变化时，自动模式下重新计算每页数量并刷新（300ms 防抖）
 const debounceResize = debounce(() => {
   if ($('tab-work').classList.contains('active') && pageSettings.work === 'auto') loadStaging(workPage);
   else if ($('tab-keywords').classList.contains('active') && pageSettings.keywords === 'auto') loadKeywords(kwPage);
+  else if ($('tab-filter').classList.contains('active') && pageSettings.filter === 'auto') loadFilters();
 }, 300);
 window.addEventListener('resize', debounceResize);
 

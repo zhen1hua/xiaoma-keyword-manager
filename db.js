@@ -1229,6 +1229,22 @@ async function handleAPI(action, p = {}) {
       }
       return { ok: true };
     case 'filter:move': {
+      // 按ids迁移（勾选部分词）：ids → library+category（目标类目必填）
+      if (Array.isArray(p.ids) && p.ids.length) {
+        const toLib = String(p.library || '');
+        const cat = String(p.category || '').trim();
+        if (!toLib) return { ok: false, error: '缺少目标词库' };
+        if (!cat) return { ok: false, error: '必须选择或新建目标类目' };
+        const ph = p.ids.map(() => '?').join(',');
+        // 目标与源同库同类目则跳过
+        const dup = db.prepare(`SELECT COUNT(*) AS c FROM filter_words WHERE id IN (${ph}) AND library = ? AND category = ?`).get(...p.ids, toLib, cat).c;
+        if (dup === p.ids.length) return { ok: false, error: '选中的词已在目标类目中' };
+        const maxSort = db.prepare('SELECT MAX(sort_order) AS m FROM filter_categories WHERE library = ?').get(toLib);
+        db.prepare('INSERT OR IGNORE INTO filter_categories(library, category, sort_order) VALUES(?, ?, ?)').run(toLib, cat, (maxSort && maxSort.m != null ? maxSort.m + 1 : 0));
+        const r = db.prepare(`UPDATE filter_words SET library = ?, category = ? WHERE id IN (${ph})`).run(toLib, cat, ...p.ids);
+        if (r.changes) { markEngineDirty(); await recomputeExcluded(); }
+        return { ok: true, moved: r.changes };
+      }
       // 类目级迁移：fromLibrary[+fromCategory] → library+category（目标类目必填）
       // fromCategory 空/缺省=整库迁移；支持同库类目间迁移
       const fromLib = String(p.fromLibrary || '');
