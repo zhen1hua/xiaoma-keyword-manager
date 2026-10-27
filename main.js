@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const dbModule = require('./db');
+const lanServer = require('./server');
 
 let mainWindow = null;
 
@@ -121,6 +122,14 @@ app.whenReady().then(() => {
     }
   });
 
+  // IPC: 局域网共享开关
+  ipcMain.handle('lan:toggle', async (event, enable) => {
+    if (enable) return await lanServer.start(dbModule);
+    return await lanServer.stop();
+  });
+  // IPC: 局域网共享状态
+  ipcMain.handle('lan:status', () => lanServer.status());
+
   createWindow();
 
   app.on('activate', () => {
@@ -134,6 +143,7 @@ app.on('window-all-closed', () => {
 
 // P6-fix: 退出前关闭匹配引擎 Worker + checkpoint WAL 并关闭数据库，防止强杀/快速关闭导致 WAL 数据丢失
 app.on('before-quit', () => {
+  try { lanServer.stop(); } catch { /* 忽略 */ }
   try { dbModule.closeMatchWorker(); } catch { /* 忽略 */ }
   try { dbModule.close(); } catch { /* 忽略 */ }
 });

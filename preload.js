@@ -12,5 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 一键备份数据库
   backupDB: () => ipcRenderer.invoke('db:backup'),
   // 从备份文件恢复数据库
-  restoreDB: () => ipcRenderer.invoke('db:restore')
+  restoreDB: () => ipcRenderer.invoke('db:restore'),
+  // 局域网共享
+  lanToggle: (enable) => ipcRenderer.invoke('lan:toggle', enable),
+  lanStatus: () => ipcRenderer.invoke('lan:status')
 });

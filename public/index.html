@@ -643,9 +643,29 @@ tbody tr:hover { background:#fffaf5; }
         备份会保存当前所有数据（关键词、过滤词库、设置）为单个 .db 文件。<br>
         恢复会用备份文件替换当前数据，<b style="color:#ff4d4f">恢复前会自动留一份当前库的副本</b>，失败可回滚。
       </div>
-      <div style="display:flex;gap:12px">
+      <div id="backupBtns" style="display:flex;gap:12px">
         <button class="btn btn-primary" onclick="backupDB()" style="flex:1">📦 一键备份</button>
         <button class="btn btn-outline" onclick="restoreDB()" style="flex:1">♻️ 从备份恢复</button>
+      </div>
+    </div>
+    <div class="card" style="max-width:560px" id="lanCard">
+      <div class="card-title">局域网共享</div>
+      <div style="font-size:13px;color:#666;line-height:1.8;margin-bottom:16px">
+        开启后，局域网内其他用户可通过浏览器访问本软件，多人同时操作。<br>
+        <b style="color:#faad14">注意：所有用户共享同一数据库，操作互相可见；仅限可信局域网使用</b>
+      </div>
+      <div id="lanControls" style="display:none">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+          <button class="btn btn-primary" id="lanToggleBtn" onclick="toggleLan()">开启共享</button>
+          <span id="lanStatusText" style="font-size:13px;color:#888"></span>
+        </div>
+        <div id="lanUrlBox" style="display:none">
+          <div style="font-size:13px;color:#666;margin-bottom:8px">其他用户在浏览器访问以下地址：</div>
+          <div id="lanUrlList" style="display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+      </div>
+      <div id="lanBrowserNote" style="display:none;font-size:13px;color:#999">
+        当前为浏览器访问模式，局域网共享管理请在桌面版中操作。
       </div>
     </div>
   </div>
@@ -897,8 +917,29 @@ tbody tr:hover { background:#fffaf5; }
   </div>
 </div>
 <script>
-/* ===== API 工具（Electron IPC 桥接）===== */
-const API = (action, params) => window.electronAPI.invoke(action, params || {});
+/* ===== API 工具（Electron IPC / 浏览器 HTTP 双模式）===== */
+const IS_ELECTRON = !!window.electronAPI;
+const API = IS_ELECTRON
+  ? (action, params) => window.electronAPI.invoke(action, params || {})
+  : async (action, params) => {
+      const res = await fetch('/api/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params || {})
+      });
+      return await res.json();
+    };
+// 导出文件：Electron 用系统保存对话框，浏览器直接下载
+async function saveExportFile(csv, defaultName) {
+  if (IS_ELECTRON) return await window.electronAPI.saveExport({ csv, defaultName });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = defaultName;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  return { ok: true };
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 function toast(msg) {
@@ -2735,7 +2776,7 @@ async function downloadKept(modelId) {
     Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined && k !== 'excluded') params[k] = v; });
     const r = await API('staging:export', params);
     if (!r.count) { toast('当前筛选条件下没有保留词可下载'); return; }
-    const saved = await window.electronAPI.saveExport({ csv: r.csv, defaultName: '保留词_' + new Date().toISOString().slice(0, 10) + '.csv' });
+    const saved = await saveExportFile(r.csv, '保留词_' + new Date().toISOString().slice(0, 10) + '.csv');
     if (saved.ok) toast(`已下载 ${r.count} 条保留词`);
   } catch (e) { toast('下载失败: ' + e.message); }
 }
@@ -3200,7 +3241,7 @@ async function exportCSV(modelId, ids) {
   try {
     const r = await API('export', params);
     if (!r.count) { toast('没有可导出的关键词'); return; }
-    const saved = await window.electronAPI.saveExport({ csv: r.csv, defaultName: '关键词导出_' + new Date().toISOString().slice(0, 10) + '.csv' });
+    const saved = await saveExportFile(r.csv, '关键词导出_' + new Date().toISOString().slice(0, 10) + '.csv');
     if (saved.ok) toast(`已导出 ${r.count} 条关键词`);
   } catch (e) { toast('导出失败: ' + e.message); }
 }
@@ -3586,7 +3627,7 @@ async function exportWords() {
   if (!r.rows.length) { toast('当前类目没有可导出的词'); return; }
   const display = CATS[curFilterCat] || curFilterCat;
   const csv = '﻿类目,过滤词\n' + r.rows.map(w => csvEsc(CATS[w.category] || w.category) + ',' + csvEsc(w.word)).join('\n');
-  const saved = await window.electronAPI.saveExport({ csv, defaultName: `${curFilterLibrary}_${display}导出_` + new Date().toISOString().slice(0, 10) + '.csv' });
+  const saved = await saveExportFile(csv, `${curFilterLibrary}_${display}导出_` + new Date().toISOString().slice(0, 10) + '.csv');
   if (saved.ok) toast(`已导出 ${r.rows.length} 条`);
 }
 
@@ -4014,6 +4055,7 @@ async function clearEffect() {
 
 /* ===== 备份与恢复 ===== */
 async function backupDB() {
+  if (!IS_ELECTRON) { toast('备份功能仅在桌面版可用'); return; }
   try {
     const r = await window.electronAPI.backupDB();
     if (r.canceled) return;
@@ -4022,6 +4064,7 @@ async function backupDB() {
   } catch (e) { toast('备份失败: ' + e.message); }
 }
 async function restoreDB() {
+  if (!IS_ELECTRON) { toast('恢复功能仅在桌面版可用'); return; }
   if (!confirm('恢复将用备份文件替换当前所有数据，确定继续？')) return;
   try {
     const r = await window.electronAPI.restoreDB();
@@ -4031,6 +4074,58 @@ async function restoreDB() {
       setTimeout(() => location.reload(), 1200);
     } else { toast('恢复失败: ' + (r.error || '未知错误')); }
   } catch (e) { toast('恢复失败: ' + e.message); }
+}
+
+/* ===== 局域网共享 ===== */
+async function toggleLan() {
+  try {
+    const st = await window.electronAPI.lanStatus();
+    if (st.running) {
+      await window.electronAPI.lanToggle(false);
+      updateLanUI({ running: false });
+      toast('局域网共享已关闭');
+    } else {
+      const r = await window.electronAPI.lanToggle(true);
+      if (r.ok) { updateLanUI(r); toast('局域网共享已开启'); }
+      else toast('开启失败: ' + (r.error || '未知错误'));
+    }
+  } catch (e) { toast('操作失败: ' + e.message); }
+}
+function updateLanUI(st) {
+  const btn = $('lanToggleBtn');
+  const urlBox = $('lanUrlBox');
+  const statusText = $('lanStatusText');
+  if (st.running) {
+    btn.textContent = '关闭共享';
+    btn.className = 'btn btn-danger';
+    statusText.textContent = '运行中（端口 ' + (st.port || 3456) + '）';
+    statusText.style.color = '#52c41a';
+    urlBox.style.display = 'block';
+    const port = st.port || 3456;
+    $('lanUrlList').innerHTML = (st.ips || ['127.0.0.1']).map(ip =>
+      `<div style="display:flex;align-items:center;gap:8px">
+        <code style="background:var(--bg,#f5f5f5);padding:4px 10px;border-radius:4px;font-size:13px">http://${ip}:${port}</code>
+        <button class="btn btn-outline btn-sm" onclick="navigator.clipboard.writeText('http://${ip}:${port}');toast('已复制')">复制</button>
+      </div>`).join('');
+  } else {
+    btn.textContent = '开启共享';
+    btn.className = 'btn btn-primary';
+    statusText.textContent = '未开启';
+    statusText.style.color = '#888';
+    urlBox.style.display = 'none';
+  }
+}
+// 页面初始化时适配运行环境
+function initEnvMode() {
+  if (IS_ELECTRON) {
+    $('lanControls').style.display = 'block';
+    $('backupBtns').style.display = 'flex';
+    window.electronAPI.lanStatus().then(st => updateLanUI(st)).catch(() => {});
+  } else {
+    $('lanControls').style.display = 'none';
+    $('lanBrowserNote').style.display = 'block';
+    $('backupBtns').style.display = 'none';
+  }
 }
 
 /* ===== 表头管理（数据列集中管理） ===== */
@@ -4714,6 +4809,7 @@ const debounceResize = debounce(() => {
 window.addEventListener('resize', debounceResize);
 
 loadStats();
+initEnvMode();
 // 注入共享筛选面板（暂存表 + 已入库关键词，标准统一）
 $('wfFilterPanel').innerHTML = sharedFilterHtml('wf');
 $('kwFilterPanel').innerHTML = sharedFilterHtml('kf');
