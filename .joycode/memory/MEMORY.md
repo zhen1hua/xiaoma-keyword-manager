@@ -9,3 +9,7 @@
 - [P6过滤词体系设计](project_p6_filter_system.md) — 过滤词转移/恢复/豁免、两级类目多选、AC自动机+Worker性能架构、迁移智能双模式、UI主题变量化的设计决策
 
 - [列表加载函数必须接收page参数](feedback_list_load_page_param.md) — renderPager通过fn(page)调用列表加载函数，不接收page参数会导致翻页/跳转按钮全部失效
+
+- [向导式筛选体系](project_p7_progressive_filter.md) — 六步向导筛选+模板/记忆/工作台三大辅助功能的实现架构
+
+- [永久忽略误报文件](feedback_ignore_false_files.md) — 关键词过滤器.html和test_csv_debug.js是系统误报，永久忽略不要再检查

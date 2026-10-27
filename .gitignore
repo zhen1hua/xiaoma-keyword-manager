@@ -6,3 +6,5 @@ data/*.db-wal
 backups/
 data/backups/
 *.log
+data_test_p0/
+_diff_*.txt

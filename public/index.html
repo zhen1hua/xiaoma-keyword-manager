@@ -82,6 +82,60 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .chk-group { display:flex; flex-wrap:wrap; gap:5px; }
 .inv-btn { cursor:pointer; font-size:10px; color:#999; margin-left:2px; user-select:none; }
 .inv-btn:hover { color:var(--primary); }
+/* 词根chip */
+.root-chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.root-chip { display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:10px; font-size:12px; line-height:1.4; }
+.root-chip.include { background:#e8f4ff; color:#1a6dcc; }
+.root-chip.exclude { background:#fdeaea; color:#c0392b; }
+.root-chip i { font-style:normal; cursor:pointer; opacity:.6; font-size:10px; }
+.root-chip i:hover { opacity:1; }
+/* 右键菜单 */
+.ctx-menu { position:fixed; z-index:9999; background:#fff; border:1px solid #ddd; border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,.18); padding:4px 0; min-width:160px; font-size:12px; }
+.ctx-item { padding:7px 14px; cursor:pointer; color:#444; display:flex; align-items:center; gap:6px; }
+.ctx-item:hover { background:var(--primary-bg); color:var(--primary); }
+.ctx-item.danger:hover { background:#fdeaea; color:#c0392b; }
+.ctx-sep { height:1px; background:#eee; margin:4px 0; }
+/* 向导筛选 */
+.wizard-stepbar { display:flex; align-items:center; gap:2px; flex-wrap:wrap; margin-bottom:12px; }
+.wz-step { display:flex; align-items:center; gap:3px; padding:4px 8px; border-radius:4px; font-size:11px; cursor:pointer; color:#999; border:1px solid transparent; transition:all .15s; }
+.wz-step:hover { color:var(--primary); }
+.wz-step.current { background:var(--primary-bg); color:var(--primary); border-color:var(--primary); font-weight:600; }
+.wz-step.done { color:var(--primary); }
+.wz-step .wz-num { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#e8e8e8; color:#888; font-size:10px; font-weight:700; }
+.wz-step.current .wz-num { background:var(--primary); color:#fff; }
+.wz-step.done .wz-num { background:var(--primary); color:#fff; }
+.wz-arrow { color:#ddd; font-size:10px; }
+.wizard-stepcard { min-height:60px; }
+.wz-title { font-size:14px; font-weight:600; margin-bottom:4px; }
+.wz-desc { font-size:12px; color:#888; margin-bottom:10px; line-height:1.5; }
+.wz-stats { display:flex; gap:12px; margin:8px 0; padding:8px 10px; background:var(--primary-bg); border-radius:6px; }
+.wz-stat { text-align:center; }
+.wz-stat b { display:block; font-size:16px; color:var(--primary); }
+.wz-stat span { font-size:11px; color:#888; }
+.wizard-nav { display:flex; flex-direction:column; gap:6px; margin-top:12px; padding-top:10px; border-top:1px dashed #e0e0e0; }
+.wz-nav-row { display:flex; gap:6px; align-items:center; justify-content:center; }
+.wz-toolbar { display:flex; flex-direction:column; gap:5px; padding:6px 0; margin-bottom:4px; }
+.wz-tb-row { display:flex; align-items:center; gap:5px; }
+.wz-tb-label { font-size:11px; color:var(--text-ghost); white-space:nowrap; }
+.wz-tb-select { font-size:11px; border:1px solid var(--border); border-radius:4px; padding:2px 4px; max-width:140px; background:#fff; color:var(--text); flex:1; min-width:0; }
+.btn.btn-xs { padding:1px 6px; font-size:10px; line-height:1.4; }
+.wz-wb-panel { border:1px solid var(--border); border-radius:6px; margin-bottom:8px; max-height:240px; overflow-y:auto; }
+.wz-wb-item { display:flex; flex-direction:column; gap:4px; padding:6px 10px; border-bottom:1px solid #f0f0f0; font-size:12px; }
+.wz-wb-item:last-child { border-bottom:none; }
+.wz-wb-info { display:flex; gap:6px; align-items:baseline; min-width:0; }
+.wz-wb-name { font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0; max-width:45%; }
+.wz-wb-meta { font-size:11px; color:#aaa; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wz-wb-btns { display:flex; gap:6px; justify-content:flex-end; }
+.wz-wb-empty { padding:16px; text-align:center; font-size:12px; color:#aaa; }
+.wz-cat-list { display:flex; flex-direction:column; gap:6px; }
+.wz-cat-row { display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border:1px solid #e8e8e8; border-radius:6px; font-size:12px; }
+.wz-cat-row.enabled { border-color:var(--primary); background:var(--primary-bg); }
+.wz-cat-name { font-weight:500; }
+.wz-cat-count { font-size:11px; color:#aaa; }
+.wz-cat-toggle { width:36px; height:20px; border-radius:10px; background:#ddd; position:relative; cursor:pointer; transition:background .2s; }
+.wz-cat-toggle.on { background:var(--primary); }
+.wz-cat-toggle::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left .2s; }
+.wz-cat-toggle.on::after { left:18px; }
 /* 指标筛选下拉 */
 .metric-dd-display { padding:5px 8px; border:1px dashed #ccc; border-radius:4px; font-size:12px; cursor:pointer; color:#888; background:#fafafa; }
 .metric-dd-display:hover { border-color:var(--primary); color:var(--primary); }
@@ -346,6 +400,26 @@ tbody tr:hover { background:#fffaf5; }
         </div>
         <div id="wfFilterPanel"></div>
         </div>
+        <!-- 向导筛选模式 -->
+        <div class="card" id="wfWizardCard" style="display:none">
+          <div class="wizard-stepbar" id="wfWizardStepbar"></div>
+          <div class="wz-toolbar">
+            <div class="wz-tb-row">
+              <span class="wz-tb-label">📋 模板</span>
+              <select id="wzTplSel" class="wz-tb-select"></select>
+              <button class="btn btn-outline btn-xs" onclick="applyWizardTemplate()">应用</button>
+              <button class="btn btn-outline btn-xs" onclick="saveWizardTemplate()">存为</button>
+              <button class="btn btn-outline btn-xs" onclick="delWizardTemplate()">删</button>
+            </div>
+            <div class="wz-tb-row">
+              <button class="btn btn-outline btn-xs" onclick="saveToWorkbench()">💾 存到工作台</button>
+              <button class="btn btn-outline btn-xs" onclick="toggleWorkbenchPanel()" id="wzWbBtn">📂 工作台 <b id="wzWbCount">0</b></button>
+            </div>
+          </div>
+          <div class="wz-wb-panel" id="wzWorkbenchPanel" style="display:none"></div>
+          <div class="wizard-stepcard" id="wfWizardStepCard"></div>
+          <div class="wizard-nav" id="wfWizardNav"></div>
+        </div>
       </div>
       <div class="card fill result-panel">
         <div class="stat-bar">
@@ -360,7 +434,9 @@ tbody tr:hover { background:#fffaf5; }
           </div>
         </div>
         <div class="word-toolbar">
+          <button class="btn btn-primary btn-sm" onclick="toggleWizard()" id="wfWizardBtn">🧭 向导筛选</button>
           <button class="btn btn-primary btn-sm" onclick="promoteAll()">入库保留词</button>
+          <button class="btn btn-outline btn-sm" onclick="promoteFiltered()">入库筛选结果</button>
           <button class="btn btn-outline btn-sm" onclick="promoteSelected()">入库选中</button>
           <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(1)">排除选中</button>
           <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(0)">恢复选中</button>
@@ -759,6 +835,8 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 </div>
+<!-- P7: 关键词右键菜单 -->
+<div class="ctx-menu" id="kwCtxMenu" style="display:none"></div>
 <div class="toast" id="toast"></div>
 <!-- 入库选库弹窗 -->
 <div class="modal-mask" id="promoteLibMask">
@@ -1029,6 +1107,42 @@ function onPageSizeChange(key, val) {
 }
 
 /* ===== 共享筛选面板（暂存表与已入库关键词标准统一，后续改动只改这里） ===== */
+// 解析词根输入：逗号/中文逗号/空格分隔，去空去重
+function parseRoots(str) {
+  return [...new Set((str || '').split(/[,，\s]+/).map(s => s.trim()).filter(Boolean))];
+}
+// 渲染词根chip（type: 'include'|'exclude'）
+function renderRootChips(pf, type) {
+  const input = $(pf + (type === 'include' ? 'IncludeRoots' : 'ExcludeRoots'));
+  const box = $(pf + (type === 'include' ? 'IncludeChips' : 'ExcludeChips'));
+  if (!input || !box) return;
+  const roots = parseRoots(input.value);
+  box.innerHTML = roots.length ? roots.map(r =>
+    `<span class="root-chip ${type}">${esc(r)}<i onclick="removeRootChip('${pf}','${type}','${esc(r)}')">✕</i></span>`
+  ).join('') : '';
+}
+// 删除单个词根chip
+function removeRootChip(pf, type, root) {
+  const input = $(pf + (type === 'include' ? 'IncludeRoots' : 'ExcludeRoots'));
+  if (!input) return;
+  const roots = parseRoots(input.value).filter(r => r !== root);
+  input.value = roots.join(',');
+  renderRootChips(pf, type);
+  if (pf === 'wz') {
+    wizardState[type === 'include' ? 'includeRoots' : 'excludeRoots'] = input.value;
+    persistWizardMemorySoon();
+    debounceStaging();
+  } else if (pf === 'wf') debounceStaging();
+  else debounceKeywords();
+}
+// 从外部追加词根（如右键快捷排除），自动去重
+function appendRoot(pf, type, word) {
+  const input = $(pf + (type === 'include' ? 'IncludeRoots' : 'ExcludeRoots'));
+  if (!input) return;
+  const roots = parseRoots(input.value);
+  if (!roots.includes(word)) { roots.push(word); input.value = roots.join(','); }
+  renderRootChips(pf, type);
+}
 // 生成筛选条件HTML：pf='wf'(暂存) 或 'kf'(已入库)
 function sharedFilterHtml(pf) {
   const reload = pf === 'wf' ? 'loadStaging(1)' : 'loadKeywords(1)';
@@ -1051,6 +1165,14 @@ function sharedFilterHtml(pf) {
         </select>
         <input id="${pf}Keyword" placeholder="模糊搜索" oninput="${deb}" style="flex:1;min-width:0">
       </div>
+    </div>
+    <div class="f-group"><label>包含词根 <span style="color:#999;font-weight:normal;font-size:11px">含任一即保留</span></label>
+      <input id="${pf}IncludeRoots" placeholder="逗号分隔，如：牛仔裤,牛仔短裤" oninput="renderRootChips('${pf}','include');${deb}">
+      <div class="root-chips" id="${pf}IncludeChips"></div>
+    </div>
+    <div class="f-group"><label>排除词根 <span style="color:#999;font-weight:normal;font-size:11px">含任一即排除</span></label>
+      <input id="${pf}ExcludeRoots" placeholder="逗号分隔，如：男,儿童,批发" oninput="renderRootChips('${pf}','exclude');${deb}">
+      <div class="root-chips" id="${pf}ExcludeChips"></div>
     </div>
     <div class="f-group">
       <label>指标模板</label>
@@ -1117,6 +1239,8 @@ function sharedFilterParams(pf) {
   return {
     keyword: $(pf + 'Keyword').value.trim(),
     keyword_mode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
+    include_roots: $(pf + 'IncludeRoots') ? parseRoots($(pf + 'IncludeRoots').value) : [],
+    exclude_roots: $(pf + 'ExcludeRoots') ? parseRoots($(pf + 'ExcludeRoots').value) : [],
     bid_max: $(pf + 'BidMax').value,
     platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
     metric_filters: Object.keys(metric_filters).length ? JSON.stringify(metric_filters) : '',
@@ -1127,6 +1251,9 @@ function sharedFilterParams(pf) {
 function resetSharedFilters(pf) {
   const kw = $(pf + 'Keyword'); if (kw) kw.value = '';
   const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = 'include';
+  const inc = $(pf + 'IncludeRoots'); if (inc) inc.value = '';
+  const exc = $(pf + 'ExcludeRoots'); if (exc) exc.value = '';
+  renderRootChips(pf, 'include'); renderRootChips(pf, 'exclude');
   const bid = $(pf + 'BidMax'); if (bid) bid.value = '';
   const plat = $(pf + 'Platform'); if (plat) plat.value = '';
   // 清除指标筛选状态
@@ -1154,6 +1281,8 @@ function collectFilterState(pf) {
     base: {
       keyword: $(pf + 'Keyword') ? $(pf + 'Keyword').value : '',
       kwMode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
+      includeRoots: $(pf + 'IncludeRoots') ? $(pf + 'IncludeRoots').value : '',
+      excludeRoots: $(pf + 'ExcludeRoots') ? $(pf + 'ExcludeRoots').value : '',
       bidMax: $(pf + 'BidMax') ? $(pf + 'BidMax').value : '',
       platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
     },
@@ -1165,6 +1294,9 @@ function collectFilterState(pf) {
 function applyFilterState(pf, plan) {
   const kw = $(pf + 'Keyword'); if (kw) kw.value = plan.base.keyword || '';
   const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = plan.base.kwMode || 'include';
+  const inc = $(pf + 'IncludeRoots'); if (inc) inc.value = plan.base.includeRoots || '';
+  const exc = $(pf + 'ExcludeRoots'); if (exc) exc.value = plan.base.excludeRoots || '';
+  renderRootChips(pf, 'include'); renderRootChips(pf, 'exclude');
   const bid = $(pf + 'BidMax'); if (bid) bid.value = plan.base.bidMax || '';
   const plat = $(pf + 'Platform'); if (plat) plat.value = plan.base.platform || '';
   if (pf === 'wf' && plan.excluded) { const ex = $('wfExcluded'); if (ex) ex.value = plan.excluded; }
@@ -1230,6 +1362,8 @@ function saveBaseFilterState(pf) {
   const state = {
     keyword: $(pf + 'Keyword').value,
     kwMode: $(pf + 'KwMode') ? $(pf + 'KwMode').value : 'include',
+    includeRoots: $(pf + 'IncludeRoots') ? $(pf + 'IncludeRoots').value : '',
+    excludeRoots: $(pf + 'ExcludeRoots') ? $(pf + 'ExcludeRoots').value : '',
     bidMax: $(pf + 'BidMax').value,
     platform: $(pf + 'Platform') ? $(pf + 'Platform').value : '',
   };
@@ -1241,11 +1375,15 @@ function restoreBaseFilterState(pf) {
   if (!state) return;
   const kw = $(pf + 'Keyword'); if (kw) kw.value = state.keyword || '';
   const kwm = $(pf + 'KwMode'); if (kwm) kwm.value = state.kwMode || 'include';
+  const inc = $(pf + 'IncludeRoots'); if (inc) inc.value = state.includeRoots || '';
+  const exc = $(pf + 'ExcludeRoots'); if (exc) exc.value = state.excludeRoots || '';
+  if (inc || exc) { renderRootChips(pf, 'include'); renderRootChips(pf, 'exclude'); }
   const bid = $(pf + 'BidMax'); if (bid) bid.value = state.bidMax || '';
   const plat = $(pf + 'Platform'); if (plat && state.platform) plat.value = state.platform;
 }
 // 可用指标：标准字段 + 导入的自定义字段（排除文本/状态类）
 const STD_METRICS = [
+  { key: '_length', title: '词长', type: 'range' },
   { key: 'search_index', title: '搜索指数', type: 'range' },
   { key: 'bid', title: '出价', type: 'range' },
   { key: 'competition', title: '竞争指数', type: 'enum', options: ['高', '中', '低', '无'] },
@@ -1507,7 +1645,7 @@ function removeMetricFilter(pf, key) {
 }
 // 指标模板：预设常规电商指标 + 用户自定义
 const DEFAULT_METRIC_TEMPLATES = [
-  { name: '基础流量', metrics: ['search_index', 'bid', 'competition'] },
+  { name: '基础流量', metrics: ['_length', 'search_index', 'bid', 'competition'] },
   { name: '直通车效果', metrics: ['impressions', 'clicks', 'cost', 'click_rate', 'conv_rate', 'roi'] },
   { name: '收藏加购', metrics: ['fav_count', 'cart_count', 'fav_cart_rate'] },
 ];
@@ -1878,6 +2016,7 @@ let workPage = 1, workSort = { col: null, dir: 'asc' };
 const debounceStaging = debounce(() => loadStaging(1), 400);
 
 function workParams() {
+  if (wizardState.active) return wizardParams();
   return {
     excluded: $('wfExcluded').value,
     ...sharedFilterParams('wf'),
@@ -1911,6 +2050,19 @@ async function loadStaging(page) {
   renderPager($('workPager'), workPage, r.total, r.pageSize, loadStaging, 'work');
   renderSortInd('ws', workSort);
   updateSelCount();
+  if (wizardState.active) updateWizardCounts(r.total);
+}
+// 更新向导步骤中的计数显示
+function updateWizardCounts(total) {
+  const s = wizardState.step;
+  if (s === 5) {
+    const rc = $('wzResultCount'); if (rc) rc.textContent = fmtNum(total);
+    const sc = $('wzSelCount2'); if (sc) sc.textContent = document.querySelectorAll('.work-check:checked').length;
+  }
+  if (s === 6) {
+    const fc = $('wzFinalCount'); if (fc) fc.textContent = fmtNum(total);
+    const fs = $('wzFinalSel'); if (fs) fs.textContent = document.querySelectorAll('.work-check:checked').length;
+  }
 }
 
 function renderTags(tags) {
@@ -1937,28 +2089,575 @@ function resetWorkFilters() {
   workSort = { col: null, dir: 'asc' };
   loadStaging(1);
 }
+
+/* ===== P7: 表格行右键快捷操作 ===== */
+let ctxMenuKeyword = '';
+function showKwContextMenu(e, keyword) {
+  e.preventDefault();
+  ctxMenuKeyword = keyword;
+  const menu = $('kwCtxMenu');
+  menu.innerHTML =
+    `<div class="ctx-item danger" onclick="ctxExcludeRoot()">🚫 排除含「${esc(keyword)}」的词</div>` +
+    `<div class="ctx-item" onclick="ctxIncludeRoot()">✅ 仅看含「${esc(keyword)}」的词</div>` +
+    `<div class="ctx-sep"></div>` +
+    `<div class="ctx-item" onclick="ctxCopyWord()">📋 复制该词</div>`;
+  menu.style.display = 'block';
+  const mw = menu.offsetWidth, mh = menu.offsetHeight;
+  let x = e.clientX, y = e.clientY;
+  if (x + mw > window.innerWidth) x = window.innerWidth - mw - 4;
+  if (y + mh > window.innerHeight) y = window.innerHeight - mh - 4;
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+function hideKwContextMenu() { const m = $('kwCtxMenu'); if (m) m.style.display = 'none'; }
+function ctxExcludeRoot() {
+  hideKwContextMenu();
+  if (!ctxMenuKeyword) return;
+  if (wizardState.active) {
+    const roots = parseRoots(wizardState.excludeRoots || '');
+    if (!roots.includes(ctxMenuKeyword)) roots.push(ctxMenuKeyword);
+    wizardState.excludeRoots = roots.join(',');
+    const exc = $('wzExcludeRoots');
+    if (exc) { exc.value = wizardState.excludeRoots; renderRootChips('wz', 'exclude'); }
+    persistWizardMemorySoon();
+    if (wizardState.step < 3) toast(`已添加排除词根「${ctxMenuKeyword}」，将在第3步生效`);
+    else { toast(`已添加排除词根「${ctxMenuKeyword}」`); loadStaging(1); }
+    return;
+  }
+  appendRoot('wf', 'exclude', ctxMenuKeyword);
+  toast(`已添加排除词根「${ctxMenuKeyword}」`);
+  loadStaging(1);
+}
+function ctxIncludeRoot() {
+  hideKwContextMenu();
+  if (!ctxMenuKeyword) return;
+  if (wizardState.active) {
+    const roots = parseRoots(wizardState.includeRoots || '');
+    if (!roots.includes(ctxMenuKeyword)) roots.push(ctxMenuKeyword);
+    wizardState.includeRoots = roots.join(',');
+    const inc = $('wzIncludeRoots');
+    if (inc) { inc.value = wizardState.includeRoots; renderRootChips('wz', 'include'); }
+    persistWizardMemorySoon();
+    if (wizardState.step < 3) toast(`已添加包含词根「${ctxMenuKeyword}」，将在第3步生效`);
+    else { toast(`已添加包含词根「${ctxMenuKeyword}」`); loadStaging(1); }
+    return;
+  }
+  appendRoot('wf', 'include', ctxMenuKeyword);
+  toast(`已添加包含词根「${ctxMenuKeyword}」`);
+  loadStaging(1);
+}
+function ctxCopyWord() {
+  hideKwContextMenu();
+  if (!ctxMenuKeyword) return;
+  navigator.clipboard.writeText(ctxMenuKeyword).then(() => toast('已复制'));
+}
+// 事件委托：工作台表格右键
+document.addEventListener('DOMContentLoaded', () => {
+  const wb = $('workBody');
+  if (wb) wb.addEventListener('contextmenu', e => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    const chk = tr.querySelector('input[data-kw]');
+    if (chk && chk.dataset.kw) showKwContextMenu(e, chk.dataset.kw);
+  });
+  document.addEventListener('click', hideKwContextMenu);
+  document.addEventListener('scroll', hideKwContextMenu, true);
+});
+
+/* ===== 向导式筛选（六步：去重→过滤词库→词根→指标→精挑→入库） ===== */
+const WIZARD_STEPS = [
+  { id: 1, name: '去重', icon: '🔁' },
+  { id: 2, name: '过滤词库', icon: '🛡' },
+  { id: 3, name: '词根', icon: '🌱' },
+  { id: 4, name: '指标', icon: '📊' },
+  { id: 5, name: '精挑', icon: '✅' },
+  { id: 6, name: '入库', icon: '📥' },
+];
+let wizardState = { active: false, step: 1, dedup: false, excludeRoots: '', includeRoots: '', bidMax: '' };
+// ===== 向导配置捕获/恢复（模板/记忆/工作台共用） =====
+// 同步捕获：wizardState + 指标（localStorage），不含过滤分类（服务端全局状态，自身持久化）
+function captureWizardConfigSync() {
+  return {
+    dedup: wizardState.dedup,
+    excludeRoots: wizardState.excludeRoots || '',
+    includeRoots: wizardState.includeRoots || '',
+    bidMax: wizardState.bidMax || '',
+    activeMetrics: getActiveMetrics('wz'),
+    metricVals: getMetricFilterValues('wz'),
+  };
+}
+// 完整捕获：异步，额外包含过滤分类启用状态（模板/工作台需可复现）
+async function captureWizardConfigFull() {
+  const config = captureWizardConfigSync();
+  try {
+    const st = await API('filter:libs:status', {});
+    config.disabledFilterCats = st.disabledCats || [];
+  } catch { config.disabledFilterCats = []; }
+  return config;
+}
+// 恢复配置（含过滤分类则异步设置，否则纯同步）
+async function restoreWizardConfig(config) {
+  if (!config) return;
+  wizardState.dedup = !!config.dedup;
+  wizardState.excludeRoots = config.excludeRoots || '';
+  wizardState.includeRoots = config.includeRoots || '';
+  wizardState.bidMax = config.bidMax || '';
+  if (Array.isArray(config.activeMetrics)) setActiveMetrics('wz', config.activeMetrics);
+  if (config.metricVals && typeof config.metricVals === 'object') saveMetricFilterValues('wz', config.metricVals);
+  if (Array.isArray(config.disabledFilterCats)) {
+    try { await API('filter:cats:setDisabled', { disabled: config.disabledFilterCats }); } catch {}
+  }
+}
+// ===== 记忆功能：自动保存/恢复上次向导状态 =====
+function persistWizardMemory() {
+  try {
+    localStorage.setItem('kwf_wizard_memory', JSON.stringify({
+      step: wizardState.step,
+      config: captureWizardConfigSync(),
+      ts: Date.now(),
+    }));
+  } catch {}
+}
+const persistWizardMemorySoon = debounce(persistWizardMemory, 600);
+function restoreWizardMemory() {
+  try {
+    const m = JSON.parse(localStorage.getItem('kwf_wizard_memory') || 'null');
+    if (!m || !m.config) return false;
+    wizardState.step = Math.min(6, Math.max(1, m.step || 1));
+    restoreWizardConfig(m.config);
+    return true;
+  } catch { return false; }
+}
+// ===== 模板功能 =====
+function getWizardTemplates() {
+  try { return JSON.parse(localStorage.getItem('kwf_wizard_templates') || '[]'); } catch { return []; }
+}
+function refreshWizardTplSel() {
+  const sel = $('wzTplSel'); if (!sel) return;
+  const tpls = getWizardTemplates();
+  sel.innerHTML = tpls.length
+    ? tpls.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')
+    : '<option value="">暂无模板</option>';
+}
+async function saveWizardTemplate() {
+  saveWizardStepInputs();
+  const config = await captureWizardConfigFull();
+  const hasContent = config.dedup || config.excludeRoots || config.includeRoots || config.bidMax || (config.activeMetrics && config.activeMetrics.length);
+  if (!hasContent) { toast('当前向导无筛选条件，无需保存模板'); return; }
+  showInputDialog('保存向导模板', '输入模板名称（如：女装基础筛选）', '', async name => {
+    if (!name) return;
+    const tpls = getWizardTemplates();
+    tpls.push({ name, config, createdAt: Date.now() });
+    localStorage.setItem('kwf_wizard_templates', JSON.stringify(tpls));
+    refreshWizardTplSel();
+    const sel = $('wzTplSel'); if (sel) sel.value = String(tpls.length - 1);
+    toast(`模板「${name}」已保存`);
+  });
+}
+async function applyWizardTemplate() {
+  const sel = $('wzTplSel');
+  const idx = parseInt(sel.value, 10);
+  const tpls = getWizardTemplates();
+  if (isNaN(idx) || !tpls[idx]) { toast('请选择模板'); return; }
+  await restoreWizardConfig(tpls[idx].config);
+  // 跳到步骤5（精挑）：所有条件生效，直接看完整筛选结果
+  wizardState.step = 5;
+  renderWizardStep();
+  loadStaging(1);
+  persistWizardMemory();
+  toast(`已应用模板「${tpls[idx].name}」，所有筛选条件已生效`);
+}
+function delWizardTemplate() {
+  const sel = $('wzTplSel');
+  const idx = parseInt(sel.value, 10);
+  const tpls = getWizardTemplates();
+  if (isNaN(idx) || !tpls[idx]) { toast('请选择模板'); return; }
+  if (!confirm(`确定删除模板「${tpls[idx].name}」？`)) return;
+  const name = tpls[idx].name;
+  tpls.splice(idx, 1);
+  localStorage.setItem('kwf_wizard_templates', JSON.stringify(tpls));
+  refreshWizardTplSel();
+  toast(`模板「${name}」已删除`);
+}
+// ===== 工作台功能：任意步骤保存/载入筛选进度 =====
+function getWorkbenchItems() {
+  try { return JSON.parse(localStorage.getItem('kwf_wizard_workbench') || '[]'); } catch { return []; }
+}
+function updateWbCount() {
+  const el = $('wzWbCount'); if (el) el.textContent = getWorkbenchItems().length;
+}
+async function saveToWorkbench() {
+  saveWizardStepInputs();
+  const config = await captureWizardConfigFull();
+  const resultCount = parseInt(($('wStatResult').textContent || '0').replace(/[,，]/g, '')) || 0;
+  showInputDialog('存到筛选工作台', '输入名称（如：10月女装高流量初筛）', '', async name => {
+    if (!name) return;
+    const items = getWorkbenchItems();
+    items.unshift({ name, step: wizardState.step, config, resultCount, createdAt: Date.now() });
+    localStorage.setItem('kwf_wizard_workbench', JSON.stringify(items));
+    updateWbCount();
+    renderWorkbenchPanel();
+    toast(`「${name}」已存到工作台（${fmtNum(resultCount)}词）`);
+  });
+}
+async function loadFromWorkbench(idx) {
+  const items = getWorkbenchItems();
+  if (!items[idx]) return;
+  const item = items[idx];
+  await restoreWizardConfig(item.config);
+  wizardState.step = Math.min(6, Math.max(1, item.step || 1));
+  renderWizardStep();
+  loadStaging(1);
+  persistWizardMemory();
+  toggleWorkbenchPanel(false);
+  toast(`已载入「${item.name}」（恢复到第${wizardState.step}步）`);
+}
+function delWorkbenchItem(idx) {
+  const items = getWorkbenchItems();
+  if (!items[idx]) return;
+  if (!confirm(`确定删除工作台项「${items[idx].name}」？`)) return;
+  const name = items[idx].name;
+  items.splice(idx, 1);
+  localStorage.setItem('kwf_wizard_workbench', JSON.stringify(items));
+  updateWbCount();
+  renderWorkbenchPanel();
+  toast(`「${name}」已删除`);
+}
+function renderWorkbenchPanel() {
+  const panel = $('wzWorkbenchPanel'); if (!panel) return;
+  const items = getWorkbenchItems();
+  if (!items.length) {
+    panel.innerHTML = '<div class="wz-wb-empty">工作台为空。在任意步骤点击「💾 存到工作台」保存当前筛选进度。</div>';
+    return;
+  }
+  panel.innerHTML = items.map((item, i) => {
+    const stepName = (WIZARD_STEPS.find(s => s.id === item.step) || {}).name || '?';
+    const time = new Date(item.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `<div class="wz-wb-item">
+      <div class="wz-wb-info">
+        <span class="wz-wb-name" title="${esc(item.name)}">${esc(item.name)}</span>
+        <span class="wz-wb-meta">第${item.step}步·${stepName} · ${fmtNum(item.resultCount || 0)}词 · ${time}</span>
+      </div>
+      <div class="wz-wb-btns">
+        <button class="btn btn-primary btn-xs" onclick="loadFromWorkbench(${i})">载入</button>
+        <button class="btn btn-outline btn-xs" onclick="delWorkbenchItem(${i})">删</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function toggleWorkbenchPanel(force) {
+  const panel = $('wzWorkbenchPanel');
+  const show = force !== undefined ? force : panel.style.display === 'none';
+  panel.style.display = show ? '' : 'none';
+  if (show) renderWorkbenchPanel();
+}
+// 向导模式切换
+function toggleWizard() {
+  wizardState.active = !wizardState.active;
+  if (wizardState.active) {
+    // 记忆功能：恢复上次向导状态
+    const restored = restoreWizardMemory();
+    if (!restored) wizardState.step = 1;
+    $('wfWizardBtn').textContent = '✕ 退出向导';
+    $('wfWizardBtn').classList.remove('btn-primary');
+    $('wfWizardBtn').classList.add('btn-danger');
+  } else {
+    saveWizardStepInputs();
+    persistWizardMemory();
+    $('wfWizardBtn').textContent = '🧭 向导筛选';
+    $('wfWizardBtn').classList.add('btn-primary');
+    $('wfWizardBtn').classList.remove('btn-danger');
+  }
+  // 切换面板显示
+  const freeCard = $('wfFilterPanel').closest('.card');
+  freeCard.style.display = wizardState.active ? 'none' : '';
+  $('wfWizardCard').style.display = wizardState.active ? '' : 'none';
+  if (wizardState.active) { renderWizardStepbar(); renderWizardStep(); toggleWorkbenchPanel(false); }
+  loadStaging(1);
+}
+// 渲染步骤条
+function renderWizardStepbar() {
+  const bar = $('wfWizardStepbar');
+  if (!bar) return;
+  bar.innerHTML = WIZARD_STEPS.map((s, i) => {
+    const cls = s.id === wizardState.step ? 'current' : s.id < wizardState.step ? 'done' : '';
+    const num = s.id < wizardState.step ? '✓' : s.id;
+    return `<span class="wz-step ${cls}" onclick="wizardGoStep(${s.id})">` +
+      `<span class="wz-num">${num}</span>${s.name}</span>` +
+      (i < WIZARD_STEPS.length - 1 ? '<span class="wz-arrow">›</span>' : '');
+  }).join('');
+}
+// 跳转到指定步骤（只能跳到已走过的步骤）
+function wizardGoStep(step) {
+  if (step > wizardState.step + 1 && step !== wizardState.step) return;
+  // 保存当前步骤的输入值
+  saveWizardStepInputs();
+  wizardState.step = step;
+  persistWizardMemory();
+  renderWizardStep();
+  loadStaging(1);
+}
+// 保存当前步骤的输入值到 wizardState
+function saveWizardStepInputs() {
+  const s = wizardState.step;
+  if (s === 3) {
+    const exc = $('wzExcludeRoots'); if (exc) wizardState.excludeRoots = exc.value;
+    const inc = $('wzIncludeRoots'); if (inc) wizardState.includeRoots = inc.value;
+  }
+  if (s === 4) {
+    const bid = $('wzBidMax'); if (bid) wizardState.bidMax = bid.value;
+  }
+}
+// 渲染当前步骤卡片
+function renderWizardStep() {
+  renderWizardStepbar();
+  refreshWizardTplSel();
+  updateWbCount();
+  const card = $('wfWizardStepCard');
+  const nav = $('wfWizardNav');
+  if (!card || !nav) return;
+  const s = wizardState.step;
+  const stepInfo = WIZARD_STEPS.find(x => x.id === s);
+  // 各步骤内容
+  if (s === 1) card.innerHTML = renderWzStep1();
+  else if (s === 2) card.innerHTML = renderWzStep2();
+  else if (s === 3) card.innerHTML = renderWzStep3();
+  else if (s === 4) card.innerHTML = renderWzStep4();
+  else if (s === 5) card.innerHTML = renderWzStep5();
+  else if (s === 6) card.innerHTML = renderWzStep6();
+  // 导航按钮：第一行=步骤导航，第二行=存到工作台/入库
+  nav.innerHTML =
+    `<div class="wz-nav-row">` +
+    (s > 1 ? `<button class="btn btn-outline btn-sm" onclick="wizardGoStep(${s - 1})">← 上一步</button>` : '') +
+    (s < 6 ? `<button class="btn btn-outline btn-sm" onclick="wizardGoStep(${s + 1})">跳过此步</button>
+      <button class="btn btn-primary btn-sm" onclick="wizardGoStep(${s + 1})">下一步 →</button>` : '') +
+    `</div>` +
+    `<div class="wz-nav-row">` +
+    `<button class="btn btn-outline btn-sm" onclick="saveToWorkbench()">💾 存到工作台</button>` +
+    `<button class="btn btn-outline btn-sm" onclick="wizardPromoteCurrent()">📥 入库当前结果</button>` +
+    `</div>`;
+  // 步骤2加载分类数据
+  if (s === 2) loadWzFilterCats();
+  // 步骤1加载去重统计
+  if (s === 1) loadWzDedupInfo();
+  // 步骤4初始化指标UI
+  if (s === 4) { renderMetricDisplay('wz'); renderMetricFilters('wz'); }
+  // 步骤3初始化chip展示
+  if (s === 3) { renderRootChips('wz', 'exclude'); renderRootChips('wz', 'include'); }
+}
+// 步骤1：去重
+function renderWzStep1() {
+  return `<div class="wz-title">🔁 第1步：去重</div>
+  <div class="wz-desc">排除已在关键词库中的词。暂存表本身已防止完全重复（同词只保留一条）。</div>
+  <div class="wz-stats" id="wzDedupStats"><span style="font-size:12px;color:#aaa">统计中...</span></div>
+  <div class="f-group">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input type="checkbox" id="wzDedupChk" ${wizardState.dedup ? 'checked' : ''} onchange="wizardState.dedup=this.checked;persistWizardMemorySoon();loadStaging(1)">
+      <span style="font-size:12px">排除已入库词（勾选后列表只显示未入库的新词）</span>
+    </label>
+  </div>`;
+}
+async function loadWzDedupInfo() {
+  try {
+    const r = await API('staging:dedupInfo', {});
+    const el = $('wzDedupStats');
+    if (el) el.innerHTML =
+      `<div class="wz-stat"><b>${fmtNum(r.total)}</b><span>暂存词</span></div>` +
+      `<div class="wz-stat"><b style="color:#e67e22">${fmtNum(r.existing)}</b><span>已入库</span></div>` +
+      `<div class="wz-stat"><b>${fmtNum(r.unique)}</b><span>新词</span></div>`;
+  } catch (e) { console.error('dedupInfo:', e); }
+}
+// 步骤2：过滤词库
+function renderWzStep2() {
+  return `<div class="wz-title">🛡 第2步：过滤词库</div>
+  <div class="wz-desc">启用过滤词库分类，自动排除品牌词、平台词、男性词、儿童词、疑问词等。点击开关切换分类。</div>
+  <div class="wz-cat-list" id="wzFilterCats"><span style="font-size:12px;color:#aaa">加载中...</span></div>`;
+}
+async function loadWzFilterCats() {
+  try {
+    const st = await API('filter:libs:status', {});
+    let html = '';
+    for (const lib of (st.libraries || [])) {
+      html += `<div style="font-size:11px;color:#999;margin:6px 0 2px">${esc(lib.name)}</div>`;
+      for (const c of (lib.cats || [])) {
+        const on = c.enabled !== false;
+        html += `<div class="wz-cat-row ${on ? 'enabled' : ''}">
+          <span class="wz-cat-name">${esc(catDisplay(c.name))}</span>
+          <span class="wz-cat-count">${fmtNum(c.count || 0)}词</span>
+          <span class="wz-cat-toggle ${on ? 'on' : ''}" onclick="toggleWzCat('${esc(lib.name)}','${esc(c.name)}',${!on},this)"></span>
+        </div>`;
+      }
+    }
+    const el = $('wzFilterCats');
+    if (el) el.innerHTML = html || '<span style="font-size:12px;color:#aaa">暂无过滤词库</span>';
+  } catch (e) { console.error('loadWzFilterCats:', e); }
+}
+async function toggleWzCat(lib, cat, enable, el) {
+  try {
+    const r = await API('filter:cats:toggle', { library: lib, category: cat, enabled: enable });
+    el.classList.toggle('on', enable);
+    el.closest('.wz-cat-row').classList.toggle('enabled', enable);
+    toast(`${catDisplay(cat)} 已${enable ? '启用' : '禁用'}，${r.excluded || 0} 词被排除`);
+    loadStaging(1);
+  } catch (e) { toast('切换失败: ' + e.message); }
+}
+// 步骤3：词根筛选
+function renderWzStep3() {
+  const excVal = wizardState.excludeRoots || '';
+  const incVal = wizardState.includeRoots || '';
+  return `<div class="wz-title">🌱 第3步：词根筛选</div>
+  <div class="wz-desc">输入要排除的词根（如"男,儿童,批发"），含这些词根的词将被过滤。也可输入包含词根只保留含特定词根的词。逗号分隔多个。</div>
+  <div class="f-group"><label>排除词根 <span style="color:#999;font-weight:normal;font-size:11px">含任一即排除</span></label>
+    <input id="wzExcludeRoots" value="${esc(excVal)}" placeholder="如：男,儿童,批发" oninput="wizardState.excludeRoots=this.value;persistWizardMemorySoon();renderRootChips('wz','exclude');debounceStaging()">
+    <div class="root-chips" id="wzExcludeChips"></div>
+  </div>
+  <div class="f-group"><label>包含词根 <span style="color:#999;font-weight:normal;font-size:11px">含任一即保留</span></label>
+    <input id="wzIncludeRoots" value="${esc(incVal)}" placeholder="如：牛仔裤,短裤" oninput="wizardState.includeRoots=this.value;persistWizardMemorySoon();renderRootChips('wz','include');debounceStaging()">
+    <div class="root-chips" id="wzIncludeChips"></div>
+  </div>`;
+}
+// 步骤4：指标筛选
+function renderWzStep4() {
+  return `<div class="wz-title">📊 第4步：指标筛选</div>
+  <div class="wz-desc">设置搜索指数、出价、竞争度、词长等指标范围，过滤不符合要求的词。</div>
+  <div class="f-group" style="position:relative">
+    <label>指标筛选</label>
+    <div class="metric-dd-display" onclick="toggleMetricPanel('wz')"><span id="wzMetricDisplay">点击选择指标</span> ▾</div>
+    <div class="metric-dd-panel" id="wzMetricPanel" style="display:none">
+      <input class="metric-dd-search" placeholder="搜索指标..." oninput="filterMetricOpts('wz')">
+      <div class="metric-dd-opts" id="wzMetricOpts"></div>
+    </div>
+  </div>
+  <div id="wzMetricFilters"></div>
+  <div class="f-group"><label>最高出价（元）</label><input type="number" id="wzBidMax" value="${esc(wizardState.bidMax || '')}" placeholder="不限" min="0" step="0.1" oninput="wizardState.bidMax=this.value;persistWizardMemorySoon();debounceStaging()"></div>`;
+}
+// 步骤5：人工精挑
+function renderWzStep5() {
+  return `<div class="wz-title">✅ 第5步：人工精挑</div>
+  <div class="wz-desc">浏览下方表格，勾选你要的词。右键点击关键词可快速排除含该词的所有词。勾选完成后点下一步入库。</div>
+  <div class="wz-stats">
+    <div class="wz-stat"><b id="wzSelCount2">0</b><span>已勾选</span></div>
+    <div class="wz-stat"><b id="wzResultCount">-</b><span>当前剩余</span></div>
+  </div>`;
+}
+// 步骤6：入库
+function renderWzStep6() {
+  return `<div class="wz-title">📥 第6步：入库</div>
+  <div class="wz-desc">选择入库方式。入库后会自动跳过已存在的词。</div>
+  <div class="wz-stats">
+    <div class="wz-stat"><b id="wzFinalCount">-</b><span>可入库词数</span></div>
+    <div class="wz-stat"><b id="wzFinalSel">0</b><span>已勾选</span></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+    <button class="btn btn-primary" onclick="wizardPromoteAll()">入库全部剩余词</button>
+    <button class="btn btn-outline" onclick="wizardPromoteSelected()">入库勾选的词</button>
+  </div>`;
+}
+// 向导参数构建（替代 workParams 中的自由筛选部分）
+function wizardParams() {
+  const p = {
+    excluded: '0',
+    sort: workSort.col, dir: workSort.dir,
+    page: workPage, limit: getPageSize('work'),
+  };
+  const s = wizardState.step;
+  // 步骤1+：去重（排除已入库词）
+  if (s >= 1 && wizardState.dedup) p.hide_existing = true;
+  // 步骤3+：词根筛选（步骤3从DOM实时读，步骤4+从wizardState读——DOM已随步骤卡片切换而消失）
+  if (s >= 3) {
+    const exc = $('wzExcludeRoots');
+    const inc = $('wzIncludeRoots');
+    const excVal = exc ? exc.value : (wizardState.excludeRoots || '');
+    const incVal = inc ? inc.value : (wizardState.includeRoots || '');
+    const excRoots = parseRoots(excVal);
+    const incRoots = parseRoots(incVal);
+    if (excRoots.length) p.exclude_roots = excRoots;
+    if (incRoots.length) p.include_roots = incRoots;
+  }
+  // 步骤4+：指标筛选
+  if (s >= 4) {
+    const mfVals = getMetricFilterValues('wz');
+    const all = getAvailableMetrics();
+    const active = getActiveMetrics('wz');
+    const metric_filters = {};
+    const enum_filters = {};
+    active.forEach(k => {
+      const m = all.find(x => x.key === k);
+      if (!m) return;
+      const v = mfVals[k] || {};
+      if (m.type === 'enum') {
+        const opts = m.options || [];
+        const checked = opts.filter(o => v[o] !== false);
+        if (checked.length > 0 && checked.length < opts.length) enum_filters[k] = checked;
+      } else {
+        if ((v.min !== '' && v.min != null) || (v.max !== '' && v.max != null)) {
+          metric_filters[k] = {
+            min: (v.min !== '' && v.min != null) ? Number(v.min) : null,
+            max: (v.max !== '' && v.max != null) ? Number(v.max) : null
+          };
+        }
+      }
+    });
+    if (Object.keys(metric_filters).length) p.metric_filters = JSON.stringify(metric_filters);
+    if (Object.keys(enum_filters).length) p.enum_filters = JSON.stringify(enum_filters);
+    const bid = $('wzBidMax');
+    if (bid && bid.value) p.bid_max = bid.value;
+  }
+  return p;
+}
+// 向导入库：当前结果
+async function wizardPromoteCurrent() {
+  const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
+  if (!cnt) { toast('当前没有可入库的词'); return; }
+  if (!confirm(`将当前筛选结果入库（共 ${cnt} 条保留词，已存在的会自动跳过）？`)) return;
+  showPromoteLib('wizardFiltered');
+}
+// 向导入库：全部剩余
+async function wizardPromoteAll() {
+  const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
+  if (!cnt) { toast('当前没有可入库的词'); return; }
+  if (!confirm(`将全部剩余 ${cnt} 条词入库（已存在的会自动跳过）？`)) return;
+  showPromoteLib('wizardFiltered');
+}
+// 向导入库：勾选的
+async function wizardPromoteSelected() {
+  const ids = getSelectedWorkIds();
+  if (!ids.length) { toast('请先在下方表格勾选要入库的词'); return; }
+  showPromoteLib('selected', ids);
+}
 function resetKwFilters() {
   resetSharedFilters('kf');
   kwSort = { col: null, dir: 'asc' };
   loadKeywords(1);
 }
+// 分页器函数注册表：按元素ID存回调，避免依赖 fn.name（代码压缩后名称会变）
+const pagerFns = new Map();
 function renderPager(el, page, total, limit, fn, key) {
   const pages = Math.max(1, Math.ceil(total / limit));
+  if (!el.id) el.id = 'pager_' + Math.random().toString(36).slice(2, 8);
+  pagerFns.set(el.id, fn);
+  const call = (expr) => `pagerFns.get('${el.id}')(${expr})`;
   const sel = key ? `<select onchange="onPageSizeChange('${key}', this.value)">
     ${PAGE_SIZE_OPTS.map(o => `<option value="${o}" ${pageSettings[key] === o ? 'selected' : ''}>${o === 'auto' ? '自动适应' : o + '条/页'}</option>`).join('')}
   </select>` : '';
-  const jumpInput = pages > 3 ? `<input type="number" min="1" max="${pages}" value="${page}" style="width:48px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px;text-align:center" onkeydown="if(event.key==='Enter'){this.nextElementSibling.click()}" title="输入页码跳转"><button class="btn btn-outline btn-sm" style="padding:2px 8px" onclick="const v=Math.min(${pages},Math.max(1,parseInt(this.previousElementSibling.value)||1));(${fn.name})(v)">跳转</button>` : '';
+  const jumpInput = pages > 3 ? `<input type="number" min="1" max="${pages}" value="${page}" style="width:48px;padding:2px 4px;border:1px solid #ddd;border-radius:4px;font-size:11px;text-align:center" onkeydown="if(event.key==='Enter'){this.nextElementSibling.click()}" title="输入页码跳转"><button class="btn btn-outline btn-sm" style="padding:2px 8px" onclick="const v=Math.min(${pages},Math.max(1,parseInt(this.previousElementSibling.value)||1));${call('v')}">跳转</button>` : '';
   el.innerHTML = `
-    <button ${page <= 1 ? 'disabled' : ''} onclick="(${fn.name})(${page - 1})">上一页</button>
+    <button ${page <= 1 ? 'disabled' : ''} onclick="${call(page - 1)}">上一页</button>
     <span class="info">第 ${fmtNum(page)} / ${fmtNum(pages)} 页 · 共 ${fmtNum(total)} 条</span>
     ${jumpInput}
     ${sel}
-    <button ${page >= pages ? 'disabled' : ''} onclick="(${fn.name})(${page + 1})">下一页</button>`;
+    <button ${page >= pages ? 'disabled' : ''} onclick="${call(page + 1)}">下一页</button>`;
 }
 
 async function promoteAll() {
   if (!confirm('将当前暂存中所有【保留词】入库？（已在主表中的会自动跳过）')) return;
   showPromoteLib('all');
+}
+async function promoteFiltered() {
+  const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
+  if (!cnt) { toast('当前筛选条件下没有可入库的保留词'); return; }
+  if (!confirm(`将当前筛选结果中的【保留词】入库（共 ${cnt} 条，已在主表中的会自动跳过）？`)) return;
+  showPromoteLib('filtered');
 }
 async function clearStaging() {
   if (!confirm('确定清空暂存区？所有未入库的暂存数据将被删除。')) return;
@@ -2000,6 +2699,11 @@ function updateSelCount() {
   const wItem = $('wSelItem'), kItem = $('kSelItem');
   if (wItem) { wItem.style.display = wSel ? '' : 'none'; $('wSelCount').textContent = wSel; }
   if (kItem) { kItem.style.display = kSel ? '' : 'none'; $('kSelCount').textContent = kSel; }
+  // 向导步骤5/6的勾选计数
+  if (wizardState.active) {
+    const s5 = $('wzSelCount2'); if (s5) s5.textContent = wSel;
+    const s6 = $('wzFinalSel'); if (s6) s6.textContent = wSel;
+  }
 }
 // 复制选中行的关键词到剪贴板（贴进直通车加词等场景）
 async function copySelectedKwords(checkClass) {
@@ -2344,6 +3048,13 @@ async function confirmPromoteLib() {
   try {
     let r;
     if (promoteMode === 'all') r = await API('keywords:promote', { library, category });
+    else if (promoteMode === 'filtered' || promoteMode === 'wizardFiltered') {
+      const fp = {};
+      Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined) fp[k] = v; });
+      fp.excluded = '0'; fp.filtered = true;
+      delete fp.sort; delete fp.dir; delete fp.page; delete fp.limit;
+      r = await API('keywords:promote', fp);
+    }
     else r = await API('staging:promoteIds', { ids: promoteIds, library, category });
     toast(`入库「${library} · ${catDisplay(category)}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在${r.transferred ? `，${r.transferred} 条被过滤词转移` : ''}`);
     loadStats(); loadStaging(workPage || 1);
@@ -2871,10 +3582,10 @@ async function delSelectedWords(listKey) {
 }
 async function exportWords() {
   if (!curFilterCat) { toast('请先选择类目'); return; }
-  const r = await API('filter:list', { library: curFilterLibrary, category: curFilterCat, pageSize: 50000 });
+  const r = await API('filter:exportAll', { library: curFilterLibrary, category: curFilterCat });
   if (!r.rows.length) { toast('当前类目没有可导出的词'); return; }
   const display = CATS[curFilterCat] || curFilterCat;
-  const csv = '﻿类目,过滤词\n' + r.rows.map(w => csvEsc(display) + ',' + csvEsc(w.word)).join('\n');
+  const csv = '﻿类目,过滤词\n' + r.rows.map(w => csvEsc(CATS[w.category] || w.category) + ',' + csvEsc(w.word)).join('\n');
   const saved = await window.electronAPI.saveExport({ csv, defaultName: `${curFilterLibrary}_${display}导出_` + new Date().toISOString().slice(0, 10) + '.csv' });
   if (saved.ok) toast(`已导出 ${r.rows.length} 条`);
 }

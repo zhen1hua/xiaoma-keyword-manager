@@ -34,9 +34,10 @@ function initMatchWorker(dbPath) {
   workerBuild().then(r => { engineReady = !r.error; if (r.error) console.error('引擎初始构建失败:', r.error); }).catch(() => {});
 }
 function closeMatchWorker() {
-  if (!matchWorker) return;
-  try { matchWorker.terminate(); } catch {}
+  if (!matchWorker) return Promise.resolve();
+  const w = matchWorker;
   matchWorker = null; engineReady = false;
+  try { return w.terminate(); } catch { return Promise.resolve(); }
 }
 function workerBuild() {
   return new Promise(resolve => {
@@ -98,11 +99,7 @@ function init(dataDir) {
       columns TEXT DEFAULT '[]',
       created_at INTEGER DEFAULT (unixepoch())
     );
-    CREATE TABLE IF NOT EXISTS brand_words (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      word TEXT NOT NULL, word_lower TEXT NOT NULL, note TEXT DEFAULT '',
-      created_at INTEGER DEFAULT (unixepoch()), UNIQUE(word_lower)
-    );
+    -- brand_words 遗留表已废弃，品牌词存于 filter_words(category='brand')；旧库升级由迁移 2a/2b/2d 处理
     CREATE TABLE IF NOT EXISTS import_batches (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       file_name TEXT NOT NULL, file_format TEXT DEFAULT '',
@@ -263,19 +260,15 @@ function initDefaultFilters() {
       if (cat === 'brand') continue; // 品牌词改存独立品牌词库
       for (const w of words.split(',')) { const t = w.trim(); if (t) ins.run(t, t.toLowerCase(), cat); }
     }
-    const brandCnt = db.prepare('SELECT COUNT(*) AS c FROM brand_words').get().c;
+    // 品牌词也写入 filter_words(category='brand')，与新架构一致（不再使用 brand_words 遗留表）
+    const brandCnt = db.prepare("SELECT COUNT(*) AS c FROM filter_words WHERE category = 'brand'").get().c;
     if (brandCnt === 0) {
-      const insB = db.prepare('INSERT OR IGNORE INTO brand_words(word, word_lower) VALUES(?, ?)');
-      for (const w of DEFAULT_FILTERS.brand.split(',')) { const t = w.trim(); if (t) insB.run(t, t.toLowerCase()); }
+      for (const w of DEFAULT_FILTERS.brand.split(',')) { const t = w.trim(); if (t) ins.run(t, t.toLowerCase(), 'brand'); }
     }
   }
-  // 迁移：遗留的 brand 分类词并入品牌词库并删除，消除两处重复
-  const legacy = db.prepare("SELECT word, word_lower FROM filter_words WHERE category = 'brand'").all();
-  if (legacy.length) {
-    const insB = db.prepare('INSERT OR IGNORE INTO brand_words(word, word_lower) VALUES(?, ?)');
-    for (const r of legacy) insB.run(r.word, r.word_lower);
-    db.prepare("DELETE FROM filter_words WHERE category = 'brand'").run();
-  }
+  // 注意：旧版曾在此处把 filter_words 中 category='brand' 的词移入 brand_words 并删除，
+  // 但新版架构品牌词应存于 filter_words(category='brand', library='通用词库')，
+  // 该迁移已移至 migrateFilterLibraries() 做一次性反向恢复，此处不再删除。
 }
 
 // ===== 自定义字段（导入时动态扩展 staging/keywords 表列）=====
@@ -522,10 +515,54 @@ function migrateFilterLibraries() {
   // 2. 品牌词 → filter_words(category='brand', library='通用词库')
   const brandMigrated = getSetting('brand_merged_to_filter', '');
   if (!brandMigrated) {
-    const brands = db.prepare('SELECT word, word_lower, note FROM brand_words').all();
-    const ins = db.prepare("INSERT OR IGNORE INTO filter_words(word, word_lower, category, library, note) VALUES(?, ?, 'brand', '通用词库', ?)");
-    for (const b of brands) ins.run(b.word, b.word_lower, b.note || '');
+    const hasOldTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='brand_words'").get();
+    if (hasOldTable) {
+      const brands = db.prepare('SELECT word, word_lower, note FROM brand_words').all();
+      const ins = db.prepare("INSERT OR IGNORE INTO filter_words(word, word_lower, category, library, note) VALUES(?, ?, 'brand', '通用词库', ?)");
+      for (const b of brands) ins.run(b.word, b.word_lower, b.note || '');
+    }
     setSetting('brand_merged_to_filter', '1');
+  }
+  // 2b. 一次性恢复：旧版 initDefaultFilters 每次启动会把 filter_words 的品牌词移入 brand_words 并删除，
+  //     导致用户右键添加的品牌词重启后消失。此处将 brand_words 中尚未存在于 filter_words 的词恢复回来。
+  const brandRecovered = getSetting('brand_recovered_v2', '');
+  if (!brandRecovered) {
+    const hasOldTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='brand_words'").get();
+    if (hasOldTable) {
+      const brands = db.prepare('SELECT word, word_lower, note FROM brand_words').all();
+      if (brands.length) {
+        const ins = db.prepare("INSERT OR IGNORE INTO filter_words(word, word_lower, category, library, note) VALUES(?, ?, 'brand', '通用词库', ?)");
+        for (const b of brands) ins.run(b.word, b.word_lower, b.note || '');
+      }
+    }
+    setSetting('brand_recovered_v2', '1');
+  }
+  // 2c. 分类纠正：brand_words 历史被污染（含 info/platform/male/kid/query 等非品牌词），
+  //     2b 恢复时全部归入 brand 分类导致分类错乱。此处将属于其他默认分类的词移回正确分类。
+  const brandCatFix = getSetting('brand_cat_fix_v1', '');
+  if (!brandCatFix) {
+    const catMap = {}; // word_lower → 正确分类
+    for (const [cat, words] of Object.entries(DEFAULT_FILTERS)) {
+      if (cat === 'brand') continue;
+      for (const w of words.split(',')) { const t = w.trim().toLowerCase(); if (t) catMap[t] = cat; }
+    }
+    const brandRows = db.prepare("SELECT id, word_lower FROM filter_words WHERE library = '通用词库' AND category = 'brand'").all();
+    const upd = db.prepare('UPDATE filter_words SET category = ? WHERE id = ?');
+    let fixed = 0;
+    for (const r of brandRows) {
+      const correctCat = catMap[r.word_lower];
+      if (correctCat) { upd.run(correctCat, r.id); fixed++; }
+    }
+    if (fixed) markEngineDirty();
+    setSetting('brand_cat_fix_v1', '1');
+  }
+  // 2d. 清理遗留表：brand_words 历史被污染（26万+行混入非品牌词），恢复/纠正迁移已完成后，
+  //     品牌词唯一权威存储为 filter_words(category='brand')，遗留表可安全删除
+  const brandTableDropped = getSetting('brand_words_dropped_v1', '');
+  if (!brandTableDropped) {
+    const hasTable = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='brand_words'").get();
+    if (hasTable) db.exec('DROP TABLE IF EXISTS brand_words');
+    setSetting('brand_words_dropped_v1', '1');
   }
   // 3. 行业词：library='行业词库'，category 由 ind_<id> 改为中文名
   const indMigrated = getSetting('industry_migrated_to_lib', '');
@@ -788,50 +825,86 @@ function getExportColumns(p, defaultCols) {
 // ===== 统一 API 入口（替代 HTTP 路由，供 IPC 调用）=====
 // 入库SQL：基础列 + 自定义字段列，staging→keywords
 function promoteSql(where, library, category) {
-  // P5-30: 入库仅保存 关键词/词库(强制)/类目/入库时间(默认)/备注(默认空)/来源平台(强制)
+  // P5-30: 入库保存 关键词/词库(强制)/类目/来源平台(强制)/入库时间(默认)/备注(默认空)
+  // 修复：动态复制 staging 与 keywords 的共同数据列（competition/search_index/bid/tags/自定义字段等），
+  // 保留完整指标数据，否则入库后指标筛选/comps筛选/导出全部失效
   const libExpr = library ? `'${String(library).replace(/'/g, "''")}'` : `'通用库'`;
   const catExpr = category ? `'${String(category).replace(/'/g, "''")}'` : `''`;
-  return `INSERT OR IGNORE INTO keywords(keyword, keyword_lower, source_platform, library, category) SELECT keyword, keyword_lower, source_platform, ${libExpr}, ${catExpr} FROM staging WHERE ${where}`;
+  const stgCols = new Set(getTableColumns('staging'));
+  const shared = getTableColumns('keywords').filter(c => stgCols.has(c) && c !== 'id');
+  return `INSERT OR IGNORE INTO keywords(${shared.join(', ')}, library, category) SELECT ${shared.join(', ')}, ${libExpr}, ${catExpr} FROM staging WHERE ${where}`;
 }
 // 获取表的列名列表（用于指标筛选安全检查）
 function getTableColumns(table) {
   try { return db.prepare(`PRAGMA table_info(${table})`).all().map(r => r.name); } catch { return []; }
 }
 
-function buildStagingWhere(p) {
+function buildStagingWhere(p, skipDims) {
+  skipDims = skipDims || new Set();
   const where = []; const params = [];
   const excl = String(p.excluded ?? '0');
   if (excl === '0') where.push('is_excluded = 0');
   else if (excl === '1') where.push('is_excluded = 1');
-  if (p.keyword) {
+  // 向导步骤1：去重——排除已在关键词表中的词（动态子查询，无需标记列）
+  if (p.hide_existing && !skipDims.has('hide_existing')) {
+    where.push('keyword_lower NOT IN (SELECT keyword_lower FROM keywords WHERE status = 1)');
+  }
+  if (p.keyword && !skipDims.has('keyword')) {
     if (p.keyword_mode === 'exclude') {
       where.push('keyword NOT LIKE ?'); params.push('%' + p.keyword + '%');
     } else {
       where.push('keyword LIKE ?'); params.push('%' + p.keyword + '%');
     }
   }
-  if (p.comps) {
+  // P7: 包含词根（逗号分隔多词，含任一即保留，OR）
+  if (p.include_roots && !skipDims.has('include_roots')) {
+    const roots = String(p.include_roots).split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    if (roots.length) {
+      where.push('(' + roots.map(() => 'keyword LIKE ?').join(' OR ') + ')');
+      roots.forEach(r => params.push('%' + r + '%'));
+    }
+  }
+  // P7: 排除词根（逗号分隔多词，含任一即排除，AND NOT）
+  if (p.exclude_roots && !skipDims.has('exclude_roots')) {
+    const roots = String(p.exclude_roots).split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    roots.forEach(r => { where.push('keyword NOT LIKE ?'); params.push('%' + r + '%'); });
+  }
+  // P7: 词长筛选（字符数）
+  if (!skipDims.has('length')) {
+    if (p.length_min) { where.push('length(keyword) >= ?'); params.push(parseInt(p.length_min) || 1); }
+    if (p.length_max) { where.push('length(keyword) <= ?'); params.push(parseInt(p.length_max) || 999); }
+  }
+  if (p.comps && !skipDims.has('competition')) {
     const list = String(p.comps).split(',').filter(Boolean);
     if (list.length && list.length < 4) {
       where.push('competition IN (' + list.map(() => '?').join(',') + ')');
       params.push(...list);
     }
   }
-  if (p.search_min) { where.push('search_index >= ?'); params.push(parseInt(p.search_min) || 0); }
-  if (p.search_max) { where.push('search_index <= ?'); params.push(parseInt(p.search_max) || 0); }
-  if (p.bid_max) { where.push('bid <= ?'); params.push(parseFloat(p.bid_max) || 0); }
-  if (p.srcs) {
+  if ((p.search_min || p.search_max) && !skipDims.has('search_index')) {
+    if (p.search_min) { where.push('search_index >= ?'); params.push(parseInt(p.search_min) || 0); }
+    if (p.search_max) { where.push('search_index <= ?'); params.push(parseInt(p.search_max) || 0); }
+  }
+  if (p.bid_max && !skipDims.has('bid')) { where.push('bid <= ?'); params.push(parseFloat(p.bid_max) || 0); }
+  if (p.srcs && !skipDims.has('source_type')) {
     const list = String(p.srcs).split(',').filter(Boolean);
     if (list.length === 1) { where.push('source_type = ?'); params.push(list[0]); }
     else if (list.length > 1) { where.push('source_type IN (' + list.map(() => '?').join(',') + ')'); params.push(...list); }
   }
-  if (p.platform) { where.push('source_platform = ?'); params.push(p.platform); }
+  if (p.platform && !skipDims.has('source_platform')) { where.push('source_platform = ?'); params.push(p.platform); }
   // 指标筛选（自定义字段 min/max 范围）
   if (p.metric_filters) {
     try {
       const mf = JSON.parse(p.metric_filters);
       const stagingCols = getTableColumns('staging');
       for (const [field, range] of Object.entries(mf)) {
+        if (skipDims.has(field)) continue;
+        // _length 是虚拟维度，映射到 length(keyword)
+        if (field === '_length') {
+          if (range.min != null && range.min !== '') { where.push('length(keyword) >= ?'); params.push(parseInt(range.min) || 1); }
+          if (range.max != null && range.max !== '') { where.push('length(keyword) <= ?'); params.push(parseInt(range.max) || 999); }
+          continue;
+        }
         if (!stagingCols.includes(field)) continue;
         if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
         if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
@@ -844,6 +917,7 @@ function buildStagingWhere(p) {
       const ef = JSON.parse(p.enum_filters);
       const stagingCols = getTableColumns('staging');
       for (const [field, vals] of Object.entries(ef)) {
+        if (skipDims.has(field)) continue;
         if (!Array.isArray(vals) || !vals.length || !stagingCols.includes(field)) continue;
         where.push(`"${field}" IN (` + vals.map(() => '?').join(',') + ')');
         params.push(...vals.map(String));
@@ -852,6 +926,7 @@ function buildStagingWhere(p) {
   }
   return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
 }
+
 // 已入库关键词筛选条件（与暂存表标准统一：comps/srcs/search_max/bid_max）
 // 额外支持 FTS5 子串搜索（≥3字 MATCH，短词 LIKE）
 function buildKeywordsWhere(p) {
@@ -865,6 +940,22 @@ function buildKeywordsWhere(p) {
       where.push('keyword LIKE ?'); params.push('%' + kw + '%');
     }
   }
+  // P7: 包含词根（逗号分隔多词，含任一即保留，OR）
+  if (p.include_roots) {
+    const roots = String(p.include_roots).split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    if (roots.length) {
+      where.push('(' + roots.map(() => 'keyword LIKE ?').join(' OR ') + ')');
+      roots.forEach(r => params.push('%' + r + '%'));
+    }
+  }
+  // P7: 排除词根（逗号分隔多词，含任一即排除，AND NOT）
+  if (p.exclude_roots) {
+    const roots = String(p.exclude_roots).split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    roots.forEach(r => { where.push('keyword NOT LIKE ?'); params.push('%' + r + '%'); });
+  }
+  // P7: 词长筛选（字符数）
+  if (p.length_min) { where.push('length(keyword) >= ?'); params.push(parseInt(p.length_min) || 1); }
+  if (p.length_max) { where.push('length(keyword) <= ?'); params.push(parseInt(p.length_max) || 999); }
   if (p.comps) {
     const list = String(p.comps).split(',').filter(Boolean);
     if (list.length && list.length < 4) {
@@ -891,6 +982,12 @@ function buildKeywordsWhere(p) {
       const mf = JSON.parse(p.metric_filters);
       const kwCols = getTableColumns('keywords');
       for (const [field, range] of Object.entries(mf)) {
+        // _length 是虚拟维度，映射到 length(keyword)
+        if (field === '_length') {
+          if (range.min != null && range.min !== '') { where.push('length(keyword) >= ?'); params.push(parseInt(range.min) || 1); }
+          if (range.max != null && range.max !== '') { where.push('length(keyword) <= ?'); params.push(parseInt(range.max) || 999); }
+          continue;
+        }
         if (!kwCols.includes(field)) continue;
         if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
         if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
@@ -1168,6 +1265,12 @@ async function handleAPI(action, p = {}) {
       };
       return { rows, total, page, pageSize, stats };
     }
+    // --- 向导步骤1：去重统计（暂存词中已存在于关键词表的数量） ---
+    case 'staging:dedupInfo': {
+      const total = db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 0').get().c;
+      const existing = db.prepare('SELECT COUNT(*) AS c FROM staging WHERE is_excluded = 0 AND keyword_lower IN (SELECT keyword_lower FROM keywords WHERE status = 1)').get().c;
+      return { total, existing, unique: total - existing };
+    }
     // --- 删除暂存词 ---
     case 'staging:delete':
       if (Array.isArray(p.ids) && p.ids.length) {
@@ -1184,10 +1287,18 @@ async function handleAPI(action, p = {}) {
       if (!library) throw new Error('请选择要入库的词库');
       const category = String(p.category || '').trim();
       if (!category) throw new Error('关键词必须放在类目下，请选择或新建类目');
-      let where = 'is_excluded = 0'; const params = [];
-      if (Array.isArray(p.ids) && p.ids.length) {
-        where += ' AND id IN (' + p.ids.map(() => '?').join(',') + ')';
-        params.push(...p.ids);
+      let where, params;
+      if (p.filtered) {
+        // P7: 按当前筛选条件入库（前端传完整筛选参数，强制仅保留词）
+        const built = buildStagingWhere({ ...p, excluded: '0' });
+        where = (built.where || '').replace(/^WHERE\s+/, '') || '1=1';
+        params = built.params;
+      } else {
+        where = 'is_excluded = 0'; params = [];
+        if (Array.isArray(p.ids) && p.ids.length) {
+          where += ' AND id IN (' + p.ids.map(() => '?').join(',') + ')';
+          params.push(...p.ids);
+        }
       }
       const keptTotal = db.prepare(`SELECT COUNT(*) AS c FROM staging WHERE ${where}`).get(...params).c;
       const r = db.prepare(promoteSql(where, library, category)).run(...params);
@@ -1264,6 +1375,15 @@ async function handleAPI(action, p = {}) {
       const total = db.prepare(`SELECT COUNT(*) AS c FROM filter_words ${w}`).get(...params).c;
       const rows = db.prepare(`SELECT * FROM filter_words ${w} ORDER BY category, id LIMIT ? OFFSET ?`).all(...params, pageSize, (page - 1) * pageSize);
       return { rows, cats, total, page, pageSize, libTotal };
+    }
+    // 全量导出专用：无分页上限，按类目分批拉取避免一次性加载26万+行到内存
+    case 'filter:exportAll': {
+      const lib = p.library || '通用词库';
+      let w = 'WHERE library = ?', params = [lib];
+      if (p.category) { w += ' AND category = ?'; params.push(p.category); }
+      const total = db.prepare(`SELECT COUNT(*) AS c FROM filter_words ${w}`).get(...params).c;
+      const rows = db.prepare(`SELECT word, category FROM filter_words ${w} ORDER BY category, id`).all(...params);
+      return { rows, total };
     }
     case 'filter:add': {
       const raw = Array.isArray(p.words) ? p.words.join(',') : (p.words || '');
@@ -1385,14 +1505,18 @@ async function handleAPI(action, p = {}) {
       const libs = getFilterLibraries();
       const disabledLibs = getDisabledFilterLibs();
       const disabledCats = getDisabledFilterCats();
+      const cntStmt = db.prepare('SELECT category, COUNT(*) AS c FROM filter_words WHERE library = ? GROUP BY category');
       const libraries = libs.map(lib => {
         const cats = getFilterCats(lib);
+        const cntMap = {};
+        cntStmt.all(lib).forEach(r => cntMap[r.category] = r.c);
         return {
           name: lib,
           enabled: !disabledLibs.includes(lib),
           cats: cats.map(cat => ({
             name: cat,
-            enabled: !disabledCats.includes(lib + '|' + cat)
+            enabled: !disabledCats.includes(lib + '|' + cat),
+            count: cntMap[cat] || 0
           }))
         };
       });
@@ -1416,6 +1540,13 @@ async function handleAPI(action, p = {}) {
         if (p.enabled && idx >= 0) disabled.splice(idx, 1);
         else if (!p.enabled && idx < 0) disabled.push(key);
       }
+      setSetting('disabled_filter_cats', JSON.stringify(disabled));
+      const rc = await recomputeExcluded();
+      return { ok: true, disabled, ...rc };
+    }
+    // --- 向导模板/工作台：一次性设置全部过滤分类启用状态（避免逐个toggle重复recompute） ---
+    case 'filter:cats:setDisabled': {
+      const disabled = Array.isArray(p.disabled) ? [...new Set(p.disabled.map(String))] : [];
       setSetting('disabled_filter_cats', JSON.stringify(disabled));
       const rc = await recomputeExcluded();
       return { ok: true, disabled, ...rc };
@@ -1720,6 +1851,7 @@ async function handleAPI(action, p = {}) {
     case 'columns:delete': {
       const field = String(p.field || '').trim();
       if (!field) throw new Error('缺少字段名');
+      if (!/^[a-z_][a-z0-9_]*$/.test(field)) throw new Error('非法字段名格式');
       if (CORE_SYS_FIELDS.has(field)) throw new Error('核心系统字段「' + field + '」不允许删除');
       // 1. 从 imported_columns 移除（前端不再显示）
       const cols = getImportColumns().filter(c => c.field !== field);
@@ -1774,6 +1906,7 @@ async function handleAPI(action, p = {}) {
       if (!Array.isArray(p.ids) || !p.ids.length) throw new Error('未选择任何关键词');
       const field = String(p.field || '').trim();
       if (!field) throw new Error('未指定字段');
+      if (!/^[a-z_][a-z0-9_]*$/.test(field)) throw new Error('非法字段名格式');
       const kwCols = getTableColumns('keywords');
       if (!kwCols.includes(field)) throw new Error('字段 ' + field + ' 不存在');
       const val = String(p.value != null ? p.value : '');
@@ -2043,6 +2176,7 @@ async function handleAPI(action, p = {}) {
         ON CONFLICT(keyword_lower) DO UPDATE SET
           keyword_id = excluded.keyword_id, impressions = excluded.impressions, clicks = excluded.clicks,
           cost = excluded.cost, cpc = excluded.cpc, orders = excluded.orders, gmv = excluded.gmv, roi = excluded.roi, updated_at = unixepoch()`);
+      const txEffectImport = db.transaction(() => {
       for (const f of files) {
         const parsed = f.excel ? parseExcel(f.excel) : parseCSV(f.content || '');
         if (!parsed) continue;
@@ -2077,6 +2211,8 @@ async function handleAPI(action, p = {}) {
           );
         }
       }
+      });
+      txEffectImport();
       return { ok: true, total, matched, unmatched, skippedNoKw };
     }
     case 'effect:list': {
