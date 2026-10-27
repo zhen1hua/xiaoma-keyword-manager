@@ -6,7 +6,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node test_p0.js && node test_new_features.js && node test_import_wizard.js",
-    "pack": "electron-packager . 关键词管理器 --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=\"data|data_test_p0|test_|\\.joycode|PLAN\\.md|package-lock\""
+    "pack": "electron-packager . 关键词管理器 --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=\"data|data_test_p0|test_|\\.joycode|PLAN\\.md|package-lock|\\.bat|\\.gitignore\""
   },
   "devDependencies": {
     "electron": "^45.0.0",
