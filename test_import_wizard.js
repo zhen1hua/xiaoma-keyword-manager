@@ -12,6 +12,7 @@ async function main() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kwtest-wiz-'));
   console.log('临时数据目录:', tmpDir);
   db.init(tmpDir);
+  db.initMatchWorker(path.join(tmpDir, 'keywords.db'));
   console.log('=== 导入向导+词库功能测试 ===\n');
 
   // --- 1. import:preview ---
@@ -147,6 +148,7 @@ async function main() {
   ok(previewWithModel.matches['关键词'].type === 'model', '模板映射覆盖 type=model');
 
   // --- 清理临时目录 ---
+  await db.closeMatchWorker();
   try { db.close(); fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
   console.log('\n=== 测试结果: ' + pass + ' 通过, ' + fail + ' 失败 ===');
   process.exit(fail ? 1 : 0);

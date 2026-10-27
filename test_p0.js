@@ -17,6 +17,7 @@ const path = require('path');
   }
 
   dbModule.init(dataDir);
+  dbModule.initMatchWorker(path.join(dataDir, 'keywords.db'));
 
   // P0-4: 启动自动备份
   const backupDir = path.join(dataDir, 'backups');
@@ -48,6 +49,7 @@ const path = require('path');
   // P0-4: 重复启动不重复备份
   const beforeMtime = fs.statSync(backupFile).mtimeMs;
   dbModule.init(dataDir);
+  dbModule.initMatchWorker(path.join(dataDir, 'keywords.db'));
   const afterMtime = fs.statSync(backupFile).mtimeMs;
   console.log('[P0-4] 重复启动不重复备份:', beforeMtime === afterMtime ? '✓' : '✗');
 
