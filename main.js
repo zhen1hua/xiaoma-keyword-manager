@@ -99,6 +99,7 @@ app.whenReady().then(() => {
     const bakDb = curDb + '.pre-restore.bak';
     try {
       dbModule.close();
+      await dbModule.closeMatchWorker(); // 先终止 worker（释放 db 文件句柄，否则 Windows 下 WAL/SHM 删除可能失败）
       // 先备份当前库，恢复失败时回滚
       if (fs.existsSync(curDb)) fs.copyFileSync(curDb, bakDb);
       // 清理 WAL/SHM，避免与新主库文件不匹配
@@ -108,7 +109,6 @@ app.whenReady().then(() => {
       }
       fs.copyFileSync(result.filePaths[0], curDb);
       dbModule.init(dataDir);
-      dbModule.closeMatchWorker();
       dbModule.initMatchWorker(curDb);
       return { ok: true, filePath: result.filePaths[0] };
     } catch (e) {

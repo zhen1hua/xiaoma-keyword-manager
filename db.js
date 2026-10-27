@@ -121,8 +121,10 @@ function init(dataDir) {
       competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
       tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
       note TEXT DEFAULT '', status INTEGER DEFAULT 1,
+      library TEXT DEFAULT '通用库', category TEXT DEFAULT '',
+      exempt_exclude INTEGER DEFAULT 0,
       created_at INTEGER DEFAULT (unixepoch()), updated_at INTEGER DEFAULT (unixepoch()),
-      UNIQUE(keyword_lower)
+      UNIQUE(keyword_lower, library)
     );
     CREATE INDEX IF NOT EXISTS idx_kw_search ON keywords(search_index DESC);
     CREATE INDEX IF NOT EXISTS idx_kw_bid ON keywords(bid);
@@ -149,13 +151,14 @@ function init(dataDir) {
     CREATE INDEX IF NOT EXISTS idx_eff_kwid ON effect_data(keyword_id);
     CREATE TABLE IF NOT EXISTS excluded_keywords (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL UNIQUE,
+      keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL,
       competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
       tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
       note TEXT DEFAULT '', status INTEGER DEFAULT 1,
       library TEXT DEFAULT '通用库', category TEXT DEFAULT '',
       created_at INTEGER DEFAULT (unixepoch()), updated_at INTEGER DEFAULT (unixepoch()),
-      exclude_reason TEXT DEFAULT '', excluded_at INTEGER DEFAULT (unixepoch())
+      exclude_reason TEXT DEFAULT '', excluded_at INTEGER DEFAULT (unixepoch()),
+      UNIQUE(keyword_lower, library)
     );
     CREATE INDEX IF NOT EXISTS idx_exkw_lower ON excluded_keywords(keyword_lower);
     CREATE INDEX IF NOT EXISTS idx_exkw_lib ON excluded_keywords(library);
@@ -192,6 +195,83 @@ function init(dataDir) {
   try { db.exec(`ALTER TABLE keywords ADD COLUMN category TEXT DEFAULT ''`); } catch { /* 列已存在 */ }
   // P6迁移：keywords 表新增 exempt_exclude 列（1=豁免过滤词排除，手动恢复的词标记）
   try { db.exec(`ALTER TABLE keywords ADD COLUMN exempt_exclude INTEGER DEFAULT 0`); } catch { /* 列已存在 */ }
+  // P7迁移：keywords 表唯一约束 (keyword_lower) → (keyword_lower, library)
+  // 多库设计核心需求：同一关键词可存在于不同词库；旧约束导致跨库入库被静默跳过、dedupCheck 永远为空
+  try {
+    const tbl = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='keywords'").get();
+    if (tbl && /UNIQUE\(\s*keyword_lower\s*\)/i.test(tbl.sql) && !/keyword_lower\s*,\s*library/i.test(tbl.sql)) {
+      console.log('[迁移] keywords 表唯一约束升级: (keyword_lower) → (keyword_lower, library)');
+      const oldCols = db.prepare('PRAGMA table_info(keywords)').all().map(r => r.name);
+      db.exec('DROP TABLE IF EXISTS keywords_fts'); // 先删 FTS（content 引用 keywords，重建后 rowid 需重新同步）
+      db.exec(`CREATE TABLE keywords_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL,
+        competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
+        tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
+        note TEXT DEFAULT '', status INTEGER DEFAULT 1,
+        library TEXT DEFAULT '通用库', category TEXT DEFAULT '',
+        exempt_exclude INTEGER DEFAULT 0,
+        created_at INTEGER DEFAULT (unixepoch()), updated_at INTEGER DEFAULT (unixepoch()),
+        UNIQUE(keyword_lower, library)
+      )`);
+      // 同步旧表的自定义字段列
+      const newCols = new Set(db.prepare('PRAGMA table_info(keywords_new)').all().map(r => r.name));
+      for (const c of oldCols) {
+        if (!newCols.has(c)) { try { db.exec(`ALTER TABLE keywords_new ADD COLUMN ${c} TEXT DEFAULT ''`); } catch {} }
+      }
+      // 复制数据（两表共有列）
+      const finalCols = db.prepare('PRAGMA table_info(keywords_new)').all().map(r => r.name).filter(c => oldCols.includes(c));
+      const colList = finalCols.join(', ');
+      db.exec(`INSERT INTO keywords_new(${colList}) SELECT ${colList} FROM keywords`);
+      db.exec('DROP TABLE keywords');
+      db.exec('ALTER TABLE keywords_new RENAME TO keywords');
+      // 重建索引
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_search ON keywords(search_index DESC)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_bid ON keywords(bid)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_comp ON keywords(competition)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_status ON keywords(status)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_created ON keywords(created_at DESC)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_kw_lib ON keywords(library)');
+      // 重建 FTS 表 + 数据 + 触发器
+      db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS keywords_fts USING fts5(keyword, content='keywords', content_rowid='id', tokenize='trigram')`);
+      db.exec('INSERT INTO keywords_fts(rowid, keyword) SELECT id, keyword FROM keywords');
+      db.exec(`CREATE TRIGGER IF NOT EXISTS kw_ai AFTER INSERT ON keywords BEGIN INSERT INTO keywords_fts(rowid, keyword) VALUES (new.id, new.keyword); END`);
+      db.exec(`CREATE TRIGGER IF NOT EXISTS kw_ad AFTER DELETE ON keywords BEGIN INSERT INTO keywords_fts(keywords_fts, rowid, keyword) VALUES('delete', old.id, old.keyword); END`);
+      db.exec(`CREATE TRIGGER IF NOT EXISTS kw_aud AFTER UPDATE ON keywords BEGIN INSERT INTO keywords_fts(keywords_fts, rowid, keyword) VALUES('delete', old.id, old.keyword); INSERT INTO keywords_fts(rowid, keyword) VALUES (new.id, new.keyword); END`);
+      console.log('[迁移] keywords 表约束升级完成');
+    }
+  } catch (e) { console.error('keywords表约束迁移失败:', e.message); }
+  // P7迁移：excluded_keywords 表唯一约束 (keyword_lower) → (keyword_lower, library)
+  try {
+    const tbl = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='excluded_keywords'").get();
+    if (tbl && /keyword_lower\s+TEXT\s+NOT\s+NULL\s+UNIQUE/i.test(tbl.sql)) {
+      console.log('[迁移] excluded_keywords 表唯一约束升级: (keyword_lower) → (keyword_lower, library)');
+      const oldCols = db.prepare('PRAGMA table_info(excluded_keywords)').all().map(r => r.name);
+      db.exec(`CREATE TABLE excluded_kw_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        keyword TEXT NOT NULL, keyword_lower TEXT NOT NULL,
+        competition TEXT DEFAULT '', search_index INTEGER DEFAULT 0, bid REAL DEFAULT 0,
+        tags TEXT DEFAULT '[]', source_type TEXT DEFAULT '', source_file TEXT DEFAULT '', source_platform TEXT DEFAULT '',
+        note TEXT DEFAULT '', status INTEGER DEFAULT 1,
+        library TEXT DEFAULT '通用库', category TEXT DEFAULT '',
+        created_at INTEGER DEFAULT (unixepoch()), updated_at INTEGER DEFAULT (unixepoch()),
+        exclude_reason TEXT DEFAULT '', excluded_at INTEGER DEFAULT (unixepoch()),
+        UNIQUE(keyword_lower, library)
+      )`);
+      const newCols = new Set(db.prepare('PRAGMA table_info(excluded_kw_new)').all().map(r => r.name));
+      for (const c of oldCols) {
+        if (!newCols.has(c)) { try { db.exec(`ALTER TABLE excluded_kw_new ADD COLUMN ${c} TEXT DEFAULT ''`); } catch {} }
+      }
+      const finalCols = db.prepare('PRAGMA table_info(excluded_kw_new)').all().map(r => r.name).filter(c => oldCols.includes(c));
+      const colList = finalCols.join(', ');
+      db.exec(`INSERT INTO excluded_kw_new(${colList}) SELECT ${colList} FROM excluded_keywords`);
+      db.exec('DROP TABLE excluded_keywords');
+      db.exec('ALTER TABLE excluded_kw_new RENAME TO excluded_keywords');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_exkw_lower ON excluded_keywords(keyword_lower)');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_exkw_lib ON excluded_keywords(library)');
+      console.log('[迁移] excluded_keywords 表约束升级完成');
+    }
+  } catch (e) { console.error('excluded_keywords表约束迁移失败:', e.message); }
   // P6迁移：excluded_keywords 表同步 keywords 的自定义字段列（保持两表结构一致）
   try {
     const kwCols = db.prepare('PRAGMA table_info(keywords)').all().map(r => r.name);
@@ -1172,39 +1252,41 @@ async function handleAPI(action, p = {}) {
         const bid = Number(info.lastInsertRowid);
         batchNames.push(pf.filename);
         db.prepare('BEGIN').run();
-        totalRows += pf.parsed.rows.length;
-        for (const r of pf.parsed.rows) {
-          let rec = { keyword: '', competition: '', search: 0, bid: 0, tags: '[]', src: '' };
-          const customVals = [];
-          if (fieldMap) {
-            rec.keyword = r[fieldMap.keyword] || '';
-            rec.competition = r[fieldMap.competition] || '';
-            rec.search = parseInt(r[fieldMap.search_index]) || 0;
-            rec.bid = parseFloat(r[fieldMap.bid]) || 0;
-            rec.tags = JSON.stringify((r[fieldMap.tags] || '').split('|').map(t => t.trim()).filter(Boolean));
-            rec.src = r[fieldMap.source_type] || '';
-            for (const cf of customFields) customVals.push(r[fieldMap[cf]] != null ? String(r[fieldMap[cf]]) : '');
-          } else {
-            for (const cf of customFields) customVals.push('');
-            if (baseFmt === 'A') {
-              rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
-              rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
-              rec.tags = JSON.stringify((r['推荐理由'] || '').split('|').map(t => t.trim()).filter(Boolean));
-            } else if (baseFmt === 'B') {
-              rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
-              rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
-              rec.src = r['来源'] || '';
-            } else if (baseFmt === 'C') {
-              rec.keyword = r['关键词'] || ''; rec.search = parseInt(r['月搜索指数']) || 0;
+        try {
+          totalRows += pf.parsed.rows.length;
+          for (const r of pf.parsed.rows) {
+            let rec = { keyword: '', competition: '', search: 0, bid: 0, tags: '[]', src: '' };
+            const customVals = [];
+            if (fieldMap) {
+              rec.keyword = r[fieldMap.keyword] || '';
+              rec.competition = r[fieldMap.competition] || '';
+              rec.search = parseInt(r[fieldMap.search_index]) || 0;
+              rec.bid = parseFloat(r[fieldMap.bid]) || 0;
+              rec.tags = JSON.stringify((r[fieldMap.tags] || '').split('|').map(t => t.trim()).filter(Boolean));
+              rec.src = r[fieldMap.source_type] || '';
+              for (const cf of customFields) customVals.push(r[fieldMap[cf]] != null ? String(r[fieldMap[cf]]) : '');
+            } else {
+              for (const cf of customFields) customVals.push('');
+              if (baseFmt === 'A') {
+                rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
+                rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
+                rec.tags = JSON.stringify((r['推荐理由'] || '').split('|').map(t => t.trim()).filter(Boolean));
+              } else if (baseFmt === 'B') {
+                rec.keyword = r['关键词'] || ''; rec.competition = r['竞争指数'] || '';
+                rec.search = parseInt(r['月均搜索指数']) || 0; rec.bid = parseFloat(r['市场出价']) || 0;
+                rec.src = r['来源'] || '';
+              } else if (baseFmt === 'C') {
+                rec.keyword = r['关键词'] || ''; rec.search = parseInt(r['月搜索指数']) || 0;
+              }
             }
+            rec.keyword = cleanKeyword(rec.keyword);
+            if (rec.keyword) {
+              const insInfo = insStg.run(rec.keyword, rec.keyword.toLowerCase(), rec.competition, rec.search, rec.bid, rec.tags, rec.src, pf.filename, p.source_platform || '', bid, ...customVals);
+              if (insInfo.changes > 0) totalParsed++; else skippedDup++;
+            } else { skippedEmpty++; }
           }
-          rec.keyword = cleanKeyword(rec.keyword);
-          if (rec.keyword) {
-            const insInfo = insStg.run(rec.keyword, rec.keyword.toLowerCase(), rec.competition, rec.search, rec.bid, rec.tags, rec.src, pf.filename, p.source_platform || '', bid, ...customVals);
-            if (insInfo.changes > 0) totalParsed++; else skippedDup++;
-          } else { skippedEmpty++; }
-        }
-        db.prepare('COMMIT').run();
+          db.prepare('COMMIT').run();
+        } catch (e) { db.prepare('ROLLBACK').run(); throw e; }
       }
       // 累计导入列（列设置动态化）+ 来源平台
       if (resolvedMapping) {
