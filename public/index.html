@@ -11,30 +11,35 @@
   --primary-bg:#f0f5ff; --primary-bg2:#f6f9ff; --primary-border:#adc6ff; --primary-text:#1d39c4;
   --header-grad:linear-gradient(135deg,#2f54eb,#597ef7); --bar-grad:linear-gradient(90deg,#597ef7,#2f54eb);
   --primary-soft:rgba(47,84,235,.35); --primary-soft2:rgba(47,84,235,.5);
+  --hover-bg:#f0f5ff;
 }
 body[data-theme="orange"] {
   --primary:#ff6e00; --primary-dark:#e56100; --primary-light:#ff9a4d;
   --primary-bg:#fff3e8; --primary-bg2:#fff8f3; --primary-border:#ffd9b3; --primary-text:#c05e00;
   --header-grad:linear-gradient(135deg,#ff6e00,#ff9a4d); --bar-grad:linear-gradient(90deg,#ff9a4d,#ff6e00);
   --primary-soft:rgba(255,110,0,.35); --primary-soft2:rgba(255,110,0,.5);
+  --hover-bg:#fffaf5;
 }
 body[data-theme="green"] {
   --primary:#389e0d; --primary-dark:#237804; --primary-light:#73d13d;
   --primary-bg:#f6ffed; --primary-bg2:#f9fff5; --primary-border:#b7eb8f; --primary-text:#237804;
   --header-grad:linear-gradient(135deg,#389e0d,#73d13d); --bar-grad:linear-gradient(90deg,#73d13d,#389e0d);
   --primary-soft:rgba(56,158,13,.35); --primary-soft2:rgba(56,158,13,.5);
+  --hover-bg:#f6ffed;
 }
 body[data-theme="gray"] {
   --primary:#595959; --primary-dark:#434343; --primary-light:#8c8c8c;
   --primary-bg:#fafafa; --primary-bg2:#fcfcfc; --primary-border:#d9d9d9; --primary-text:#434343;
   --header-grad:linear-gradient(135deg,#434343,#595959); --bar-grad:linear-gradient(90deg,#8c8c8c,#595959);
   --primary-soft:rgba(89,89,89,.35); --primary-soft2:rgba(89,89,89,.5);
+  --hover-bg:#f5f5f5;
 }
 body[data-theme="brown"] {
   --primary:#8d6e63; --primary-dark:#6d4c41; --primary-light:#a1887f;
   --primary-bg:#faf5f3; --primary-bg2:#fdf9f7; --primary-border:#d7ccc8; --primary-text:#5d4037;
   --header-grad:linear-gradient(135deg,#6d4c41,#8d6e63); --bar-grad:linear-gradient(90deg,#a1887f,#8d6e63);
   --primary-soft:rgba(141,110,99,.35); --primary-soft2:rgba(141,110,99,.5);
+  --hover-bg:#faf5f3;
 }
 * { margin:0; padding:0; box-sizing:border-box; }
 html, body { height:100%; overflow:hidden; }
@@ -115,9 +120,7 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .wizard-nav { display:flex; flex-direction:column; gap:6px; margin-top:12px; padding-top:10px; border-top:1px dashed #e0e0e0; }
 .wz-nav-row { display:flex; gap:6px; align-items:center; justify-content:center; }
 .wz-toolbar { display:flex; flex-direction:column; gap:5px; padding:6px 0; margin-bottom:4px; }
-.wz-tb-row { display:flex; align-items:center; gap:5px; }
-.wz-tb-label { font-size:11px; color:var(--text-ghost); white-space:nowrap; }
-.wz-tb-select { font-size:11px; border:1px solid var(--border); border-radius:4px; padding:2px 4px; max-width:140px; background:#fff; color:var(--text); flex:1; min-width:0; }
+.wz-tb-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
 .btn.btn-xs { padding:1px 6px; font-size:10px; line-height:1.4; }
 .wz-wb-panel { border:1px solid var(--border); border-radius:6px; margin-bottom:8px; max-height:240px; overflow-y:auto; }
 .wz-wb-item { display:flex; flex-direction:column; gap:4px; padding:6px 10px; border-bottom:1px solid #f0f0f0; font-size:12px; }
@@ -166,6 +169,8 @@ body { font-family:"Microsoft YaHei","Segoe UI",sans-serif; background:#f0f2f5; 
 .btn-outline:hover { background:var(--primary-bg2); }
 .btn-danger { background:#fff; border:1px solid #ff4d4f; color:#ff4d4f; }
 .btn-danger:hover { background:#fff1f0; }
+.btn-danger-solid { background:#ff4d4f; border:1px solid #ff4d4f; color:#fff; }
+.btn-danger-solid:hover { background:#d9363e; }
 .btn-sm { padding:4px 10px; font-size:12px; }
 /* 统计条 */
 .stat-bar { display:flex; gap:16px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
@@ -183,7 +188,7 @@ thead th:hover { background:#f0f0f0; }
 .col-rs:hover { background:var(--primary-soft); }
 .col-rs.dragging { background:var(--primary-soft2); }
 tbody td { padding:7px 10px; border-bottom:1px solid #f5f5f5; font-size:13px; }
-tbody tr:hover { background:#fffaf5; }
+tbody tr:hover { background:var(--hover-bg,#fffaf5); }
 .kw-cell { font-weight:500; }
 .tag-badge { display:inline-block; background:#e8f4ff; color:#1890ff; border-radius:4px; padding:1px 6px; font-size:11px; margin-right:3px; }
 .tag-badge.orange { background:var(--primary-bg); color:var(--primary-light); }
@@ -218,13 +223,16 @@ tbody tr:hover { background:#fffaf5; }
 .modal-foot { padding:12px 20px; border-top:1px solid #eee; text-align:right; }
 .modal textarea { width:100%; min-height:120px; border:1px solid #ddd; border-radius:6px; padding:8px; font-size:13px; font-family:inherit; resize:vertical; }
 /* Toast */
-.toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:200; display:none; }
+.toast { position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:10px 24px; border-radius:8px; font-size:14px; z-index:200; display:none; max-width:80vw; text-align:center; }
 .toast.show { display:block; animation:fadeIn .3s; }
+.toast.success { background:#52c41a; }
+.toast.warn { background:#fa8c16; }
+.toast.error { background:#ff4d4f; }
 @keyframes fadeIn { from{opacity:0;transform:translateX(-50%) translateY(-10px);} to{opacity:1;transform:translateX(-50%) translateY(0);} }
 /* 词库列表 */
 .word-list { flex:1; min-height:0; overflow-y:auto; border:1px solid #f0f0f0; border-radius:8px; }
 .word-item { display:flex; align-items:center; justify-content:space-between; padding:6px 12px; border-bottom:1px solid #f5f5f5; font-size:13px; }
-.word-item:hover { background:#fffaf5; }
+.word-item:hover { background:var(--hover-bg,#fffaf5); }
 .word-item .del { color:#ff4d4f; cursor:pointer; font-size:16px; }
 .word-item .del:hover { font-weight:bold; }
 .word-item .wcheck { accent-color:var(--primary); cursor:pointer; flex-shrink:0; }
@@ -331,7 +339,7 @@ tbody tr:hover { background:#fffaf5; }
 </head>
 <body>
 <div class="header">
-  <h1>关键词管理器</h1>
+  <h1>关键词管理器 <span id="headAppVer" style="font-size:13px;font-weight:400;opacity:.75"></span></h1>
   <div class="stats">
     <div class="s"><div class="n" id="hStatKw">0</div>已入库</div>
     <div class="s"><div class="n" id="hStatStg">0</div>待处理</div>
@@ -367,7 +375,21 @@ tbody tr:hover { background:#fffaf5; }
         <option value="green">墨绿雅致</option>
         <option value="gray">深灰极简</option>
         <option value="brown">暖棕低调</option>
+        <option value="custom">🎨 自定义颜色</option>
       </select>
+      <div id="customColorRow" style="display:none;margin-top:6px;align-items:center;gap:6px">
+        <input type="color" id="customColorPick" onchange="onCustomColorPick(this.value)" style="width:32px;height:24px;border:1px solid #ddd;border-radius:4px;cursor:pointer;padding:0;background:none">
+        <input type="text" id="customColorHex" placeholder="#2f54eb" onchange="onCustomColorHex(this.value)" style="flex:1;min-width:0;padding:3px 6px;border:1px solid #ddd;border-radius:4px;font-size:11px;font-family:monospace">
+        <button class="btn btn-outline btn-xs" onclick="resetCustomColor()" title="恢复默认靛蓝">重置</button>
+      </div>
+    </div>
+    <div style="padding:8px 16px 12px;border-top:1px solid #f0f0f0">
+      <div onclick="showHelp()" style="font-size:12px;color:#999;cursor:pointer;text-align:center;user-select:none;margin-bottom:6px" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='#999'">
+        📖 帮助文档
+      </div>
+      <div onclick="showAbout()" style="font-size:12px;color:#999;cursor:pointer;text-align:center;user-select:none" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='#999'">
+        关于 <span id="sideAppName">关键词管理器</span> <span id="sideAppVer" style="color:#ccc"></span>
+      </div>
     </div>
   </div>
   <div class="main-content">
@@ -404,14 +426,14 @@ tbody tr:hover { background:#fffaf5; }
         <div class="card" id="wfWizardCard" style="display:none">
           <div class="wizard-stepbar" id="wfWizardStepbar"></div>
           <div class="wz-toolbar">
+            <div class="f-group" style="margin-bottom:0">
+              <label>📋 模板</label>
+              <select id="wzTplSel"></select>
+            </div>
             <div class="wz-tb-row">
-              <span class="wz-tb-label">📋 模板</span>
-              <select id="wzTplSel" class="wz-tb-select"></select>
               <button class="btn btn-outline btn-xs" onclick="applyWizardTemplate()">应用</button>
               <button class="btn btn-outline btn-xs" onclick="saveWizardTemplate()">存为</button>
               <button class="btn btn-outline btn-xs" onclick="delWizardTemplate()">删</button>
-            </div>
-            <div class="wz-tb-row">
               <button class="btn btn-outline btn-xs" onclick="saveToWorkbench()">💾 存到工作台</button>
               <button class="btn btn-outline btn-xs" onclick="toggleWorkbenchPanel()" id="wzWbBtn">📂 工作台 <b id="wzWbCount">0</b></button>
             </div>
@@ -436,7 +458,6 @@ tbody tr:hover { background:#fffaf5; }
         <div class="word-toolbar">
           <button class="btn btn-primary btn-sm" onclick="toggleWizard()" id="wfWizardBtn">🧭 向导筛选</button>
           <button class="btn btn-primary btn-sm" onclick="promoteAll()">入库保留词</button>
-          <button class="btn btn-outline btn-sm" onclick="promoteFiltered()">入库筛选结果</button>
           <button class="btn btn-outline btn-sm" onclick="promoteSelected()">入库选中</button>
           <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(1)">排除选中</button>
           <button class="btn btn-outline btn-sm" onclick="markSelectedExcluded(0)">恢复选中</button>
@@ -497,6 +518,7 @@ tbody tr:hover { background:#fffaf5; }
           <button class="btn btn-outline btn-sm" onclick="exportKeywordsSmart()" title="有选中导出选中，无选中导出当前类目全部">导出</button>
           <button class="btn btn-danger btn-sm" onclick="deleteKeywords()">删除选中</button>
           <button class="btn btn-outline btn-sm" onclick="showMoveDialog('keywords')" title="将当前类目（未选类目=整库）的关键词迁移到其他词库/类目">迁移</button>
+          <button class="btn btn-danger btn-sm" onclick="clearCurrentKwLib()" title="清空当前词库（或当前类目）的所有已入库关键词">清空本库</button>
           <span style="flex:1"></span>
         </div>
         <div class="table-scroll">
@@ -529,6 +551,7 @@ tbody tr:hover { background:#fffaf5; }
         <button class="btn btn-outline btn-sm" onclick="invertWords('filter')">反选</button>
         <button class="btn btn-danger btn-sm" onclick="delSelectedWords('filter')">删除选中</button>
         <button class="btn btn-outline btn-sm" onclick="showMoveDialog('filter')" title="将当前类目（未选类目=整库）的过滤词迁移到其他词库/类目">迁移</button>
+        <button class="btn btn-danger btn-sm" onclick="clearCurrentFilterLib()" title="清空当前词库（或当前类目）的所有过滤词">清空本库</button>
         <button class="btn btn-outline btn-sm" onclick="exportWords('filter')">导出</button>
         <button class="btn btn-outline btn-sm" onclick="pickFilterImportFile()" title="从文件导入过滤词到当前类目">导入</button>
         <span class="wt-count" id="filterSelCount"></span>
@@ -655,9 +678,24 @@ tbody tr:hover { background:#fffaf5; }
         <b style="color:#faad14">注意：所有用户共享同一数据库，操作互相可见；仅限可信局域网使用</b>
       </div>
       <div id="lanControls" style="display:none">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
           <button class="btn btn-primary" id="lanToggleBtn" onclick="toggleLan()">开启共享</button>
           <span id="lanStatusText" style="font-size:13px;color:#888"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:#666">
+          <label for="lanPortInput">访问端口：</label>
+          <input type="number" id="lanPortInput" min="1024" max="65535" value="3456"
+                 style="width:90px;padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px"
+                 onchange="onLanPortChange()">
+          <span style="color:#999;font-size:12px">（1024-65535，修改后需重新开启共享生效）</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:20px;margin-bottom:12px;font-size:13px;color:#666;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" id="lanAutoStartChk" onchange="onLanAutoStartChange()"> 启动时自动开启共享
+          </label>
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" id="autoLaunchChk" onchange="onAutoLaunchChange()"> 开机自动启动
+          </label>
         </div>
         <div id="lanUrlBox" style="display:none">
           <div style="font-size:13px;color:#666;margin-bottom:8px">其他用户在浏览器访问以下地址：</div>
@@ -725,7 +763,7 @@ tbody tr:hover { background:#fffaf5; }
   <div class="modal" style="width:420px">
     <div class="modal-head">选择导出模板 <span class="close" onclick="closeModelPick()">✕</span></div>
     <div class="modal-body">
-      <div style="font-size:12px;color:#888;margin-bottom:10px">请选择用于导出的表头模板，CSV将按该模板的列名和列顺序生成：</div>
+      <div style="font-size:12px;color:#888;margin-bottom:10px">本次将导出 <b id="modelPickCount" style="color:var(--primary);font-size:14px">0</b> 条，请选择用于导出的表头模板，CSV将按该模板的列名和列顺序生成：</div>
       <div id="modelPickList"></div>
     </div>
     <div class="modal-foot">
@@ -747,6 +785,7 @@ tbody tr:hover { background:#fffaf5; }
           </select>
           <input id="wizSourceInput" placeholder="输入新来源名称…" style="flex:1;padding:6px 8px;border:1px solid #ddd;border-radius:4px;display:none">
           <button class="btn btn-outline" id="wizNewSourceBtn" onclick="toggleWizNewSource()">+ 新来源</button>
+          <button class="btn btn-outline" onclick="showSourceManager()" title="删除不需要的来源平台">🗑 管理</button>
         </div>
       </div>
       <div id="wizFiles" style="font-size:12px;color:#888;line-height:1.8;margin-bottom:10px;padding:8px 10px;background:#f8f9fa;border-radius:4px"></div>
@@ -766,6 +805,70 @@ tbody tr:hover { background:#fffaf5; }
     </div>
   </div>
 </div>
+<!-- 来源平台管理弹窗 -->
+<div class="modal-mask" id="sourceMgrMask">
+  <div class="modal" style="width:420px">
+    <div class="modal-head">管理来源平台 <span class="close" onclick="hideSourceManager()">✕</span></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:#888;margin-bottom:10px">删除来源选项不影响已导入的关键词数据，仅从下拉列表中移除。</div>
+      <div id="sourceMgrList" style="max-height:300px;overflow-y:auto"></div>
+      <div id="sourceMgrEmpty" style="display:none;font-size:13px;color:#999;text-align:center;padding:20px 0">暂无自定义来源平台</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="hideSourceManager()">关闭</button>
+    </div>
+  </div>
+</div>
+<!-- 帮助文档弹窗（全屏内嵌 help.html） -->
+<div class="modal-mask" id="helpMask" style="z-index:1200">
+  <div class="modal" style="width:96vw;max-width:96vw;height:92vh;max-height:92vh;display:flex;flex-direction:column;padding:0">
+    <div class="modal-head" style="flex-shrink:0">
+      📖 帮助文档
+      <span class="close" onclick="hideHelp()">✕</span>
+    </div>
+    <iframe src="help.html" style="flex:1;border:none;width:100%"></iframe>
+  </div>
+</div>
+<!-- 关于弹窗 -->
+<div class="modal-mask" id="aboutMask">
+  <div class="modal" style="width:400px">
+    <div class="modal-head">关于 <span id="aboutAppName">关键词管理器</span> <span class="close" onclick="hideAbout()">✕</span></div>
+    <div class="modal-body">
+      <div style="text-align:center;margin-bottom:18px">
+        <div style="font-size:40px;margin-bottom:8px">🗂️</div>
+        <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">关键词管理器</div>
+        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.2.0</span></div>
+      </div>
+      <div style="font-size:13px;color:#555;line-height:2.2">
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">软件名称</span><b id="aboutName">关键词管理器</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">版本号</span><b id="aboutVer2">1.2.0</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">创作人</span><b>小马过河RPA</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">微信</span><b>xmghrpa</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">作者简介</span><b>一个不专业的Ai软件开发者！</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:2px 0">
+          <span style="color:#999">问题反馈</span><b>zhen1hua@qq.com</b>
+        </div>
+      </div>
+      <div style="border-top:1px solid #eee;margin-top:14px;padding-top:10px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:8px">📋 更新日志</div>
+        <div id="aboutChangelog" style="max-height:180px;overflow-y:auto;font-size:12px;line-height:1.8"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="hideAbout()">关闭</button>
+    </div>
+  </div>
+</div>
 <!-- 通用输入弹窗（替代 Electron 中被禁用的 prompt） -->
 <div class="modal-mask" id="inputDialogMask">
   <div class="modal" style="width:380px">
@@ -776,6 +879,17 @@ tbody tr:hover { background:#fffaf5; }
     <div class="modal-foot">
       <button class="btn btn-primary" onclick="confirmInputDialog()">确定</button>
       <button class="btn btn-outline" onclick="cancelInputDialog()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- 通用确认弹窗（替代原生 confirm，统一风格 + 危险操作红色警示） -->
+<div class="modal-mask" id="confirmMask">
+  <div class="modal" style="width:400px">
+    <div class="modal-head"><span id="confirmTitle">确认操作</span><span class="close" onclick="resolveConfirm(false)">✕</span></div>
+    <div class="modal-body" id="confirmMsg" style="font-size:13px;color:#555;line-height:1.8;white-space:pre-line"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="confirmOkBtn" onclick="resolveConfirm(true)">确定</button>
+      <button class="btn btn-outline" id="confirmCancelBtn" onclick="resolveConfirm(false)">取消</button>
     </div>
   </div>
 </div>
@@ -942,8 +1056,10 @@ async function saveExportFile(csv, defaultName) {
 }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-function toast(msg) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+function toast(msg, type) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' ' + type : '');
   clearTimeout(t._tid); t._tid = setTimeout(() => t.classList.remove('show'), 2500);
 }
 function debounce(fn, ms = 400) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
@@ -973,6 +1089,29 @@ function confirmInputDialog() {
   if (cb) cb(val);
 }
 $('inputDialogInput').addEventListener('keydown', e => { if (e.key === 'Enter') confirmInputDialog(); });
+
+/* ===== 通用确认弹窗（替代原生 confirm，支持危险操作红色警示） ===== */
+let confirmResolver = null;
+function showConfirm(msg, opts = {}) {
+  return new Promise(resolve => {
+    confirmResolver = resolve;
+    $('confirmTitle').textContent = opts.title || '确认操作';
+    $('confirmMsg').textContent = msg; // white-space:pre-line 自动处理 \n
+    const okBtn = $('confirmOkBtn');
+    okBtn.textContent = opts.okText || '确定';
+    okBtn.className = opts.danger ? 'btn btn-danger-solid' : 'btn btn-primary';
+    $('confirmCancelBtn').textContent = opts.cancelText || '取消';
+    $('confirmMask').classList.add('show');
+    setTimeout(() => okBtn.focus(), 50);
+  });
+}
+function resolveConfirm(ok) {
+  $('confirmMask').classList.remove('show');
+  const r = confirmResolver; confirmResolver = null;
+  if (r) r(ok);
+}
+$('confirmOkBtn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); resolveConfirm(true); } });
+$('confirmCancelBtn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); resolveConfirm(false); } });
 
 /* ===== Tab 切换 ===== */
 let curTab = 'work';
@@ -1377,7 +1516,7 @@ async function delFilterPlan(pf) {
   const idx = parseInt(sel.value);
   if (isNaN(idx) || !filterPlansCache[idx]) { toast('请先选择一个方案'); return; }
   const name = filterPlansCache[idx].name;
-  if (!confirm(`确定删除方案「${name}」？`)) return;
+  if (!await showConfirm(`确定删除方案「${name}」？`, { danger: true, okText: '删除' })) return;
   const plans = filterPlansCache.filter((_, i) => i !== idx);
   try {
     await API('settings:set', { key: 'saved_filter_plans', value: JSON.stringify(plans) });
@@ -1725,14 +1864,14 @@ function applyMetricTemplate(pf) {
   if (pf === 'wf') loadStaging(1); else loadKeywords(1);
   toast(`已应用模板「${tpls[idx].name}」（${metrics.length}个指标）`);
 }
-function delMetricTemplate(pf) {
+async function delMetricTemplate(pf) {
   const idx = parseInt($(pf + 'MetricTpl').value, 10);
   if (isNaN(idx)) { toast('请选择模板'); return; }
   if (idx < DEFAULT_METRIC_TEMPLATES.length) { toast('预设模板不可删除'); return; }
   const tpls = getMetricTemplates(pf);
   const customIdx = idx - DEFAULT_METRIC_TEMPLATES.length;
   const name = tpls[idx].name;
-  if (!confirm(`确定删除指标模板「${name}」？`)) return;
+  if (!await showConfirm(`确定删除指标模板「${name}」？`, { danger: true, okText: '删除' })) return;
   let custom = [];
   try { custom = JSON.parse(localStorage.getItem('kwf_metric_tpls_' + pf) || '[]'); } catch {}
   custom.splice(customIdx, 1);
@@ -1744,17 +1883,17 @@ function delMetricTemplate(pf) {
 /* ===== 动态列显示设置（系统列 + 导入文件累计列，默认仅显示关键词） ===== */
 const WORK_SYS_COLS = [
   { key: 'keyword', title: '关键词', locked: true },
-  { key: 'is_excluded', title: '状态' },
-  { key: 'exclude_reason', title: '排除原因' },
-  { key: 'source_platform', title: '来源' },
+  { key: 'is_excluded', title: '状态', def: true },
+  { key: 'exclude_reason', title: '排除原因', def: true },
+  { key: 'source_platform', title: '来源', def: true },
 ];
 const KW_SYS_COLS = [
   { key: 'keyword', title: '关键词', locked: true },
-  { key: 'library', title: '词库' },
-  { key: 'category', title: '类目' },
-  { key: 'created_at', title: '入库时间' },
-  { key: 'note', title: '备注' },
-  { key: 'source_platform', title: '来源' },
+  { key: 'library', title: '词库', def: true },
+  { key: 'category', title: '类目', def: true },
+  { key: 'created_at', title: '入库时间', def: true },
+  { key: 'note', title: '备注', def: true },
+  { key: 'source_platform', title: '来源', def: true },
 ];
 let importedColumnsCache = [];
 let hiddenColumnsCache = []; // 已隐藏列（表面删除，映射保留）
@@ -1798,7 +1937,7 @@ function getTableCols(tableKey, sysCols) {
   try { saved = JSON.parse(localStorage.getItem('kwf_cols_' + tableKey) || '{}'); } catch {}
   const hiddenSet = new Set(hiddenColumnsCache);
   // visible 优先级：锁定列恒显 > 用户手动设置（永久保存）> 本次会话新导入列自动勾选 > 默认不显示
-  const cols = sysCols.filter(c => !hiddenSet.has(c.key)).map(c => ({ ...c, title: fieldTitlesCache[c.key] || c.title, visible: c.locked ? true : (saved[c.key] !== undefined ? saved[c.key] : false) }));
+  const cols = sysCols.filter(c => !hiddenSet.has(c.key)).map(c => ({ ...c, title: fieldTitlesCache[c.key] || c.title, visible: c.locked ? true : (saved[c.key] !== undefined ? saved[c.key] : (c.def || false)) }));
   for (const ic of importedColumnsCache) {
     if (!cols.find(c => c.key === ic.field)) {
       const vis = saved[ic.field] !== undefined ? saved[ic.field] : newlyImportedCols.has(ic.field);
@@ -2308,12 +2447,12 @@ async function applyWizardTemplate() {
   persistWizardMemory();
   toast(`已应用模板「${tpls[idx].name}」，所有筛选条件已生效`);
 }
-function delWizardTemplate() {
+async function delWizardTemplate() {
   const sel = $('wzTplSel');
   const idx = parseInt(sel.value, 10);
   const tpls = getWizardTemplates();
   if (isNaN(idx) || !tpls[idx]) { toast('请选择模板'); return; }
-  if (!confirm(`确定删除模板「${tpls[idx].name}」？`)) return;
+  if (!await showConfirm(`确定删除模板「${tpls[idx].name}」？`, { danger: true, okText: '删除' })) return;
   const name = tpls[idx].name;
   tpls.splice(idx, 1);
   localStorage.setItem('kwf_wizard_templates', JSON.stringify(tpls));
@@ -2353,10 +2492,10 @@ async function loadFromWorkbench(idx) {
   toggleWorkbenchPanel(false);
   toast(`已载入「${item.name}」（恢复到第${wizardState.step}步）`);
 }
-function delWorkbenchItem(idx) {
+async function delWorkbenchItem(idx) {
   const items = getWorkbenchItems();
   if (!items[idx]) return;
-  if (!confirm(`确定删除工作台项「${items[idx].name}」？`)) return;
+  if (!await showConfirm(`确定删除工作台项「${items[idx].name}」？`, { danger: true, okText: '删除' })) return;
   const name = items[idx].name;
   items.splice(idx, 1);
   localStorage.setItem('kwf_wizard_workbench', JSON.stringify(items));
@@ -2650,14 +2789,14 @@ function wizardParams() {
 async function wizardPromoteCurrent() {
   const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
   if (!cnt) { toast('当前没有可入库的词'); return; }
-  if (!confirm(`将当前筛选结果入库（共 ${cnt} 条保留词，已存在的会自动跳过）？`)) return;
+  if (!await showConfirm(`将当前筛选结果入库（共 ${cnt} 条保留词，已存在的会自动跳过）`, { okText: '入库' })) return;
   showPromoteLib('wizardFiltered');
 }
 // 向导入库：全部剩余
 async function wizardPromoteAll() {
   const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
   if (!cnt) { toast('当前没有可入库的词'); return; }
-  if (!confirm(`将全部剩余 ${cnt} 条词入库（已存在的会自动跳过）？`)) return;
+  if (!await showConfirm(`将全部剩余 ${cnt} 条词入库（已存在的会自动跳过）`, { okText: '入库' })) return;
   showPromoteLib('wizardFiltered');
 }
 // 向导入库：勾选的
@@ -2691,19 +2830,16 @@ function renderPager(el, page, total, limit, fn, key) {
 }
 
 async function promoteAll() {
-  if (!confirm('将当前暂存中所有【保留词】入库？（已在主表中的会自动跳过）')) return;
-  showPromoteLib('all');
-}
-async function promoteFiltered() {
+  // 修正：入库保留词 = 入库当前筛选结果（与用户筛选条件同步，不再全量入库）
   const cnt = parseInt($('wStatResult').textContent.replace(/[,，]/g, '')) || 0;
   if (!cnt) { toast('当前筛选条件下没有可入库的保留词'); return; }
-  if (!confirm(`将当前筛选结果中的【保留词】入库（共 ${cnt} 条，已在主表中的会自动跳过）？`)) return;
+  if (!await showConfirm(`将当前筛选结果中的【保留词】入库（共 ${cnt} 条，已在主表中的会自动跳过）`, { okText: '入库' })) return;
   showPromoteLib('filtered');
 }
 async function clearStaging() {
-  if (!confirm('确定清空暂存区？所有未入库的暂存数据将被删除。')) return;
+  if (!await showConfirm('确定清空暂存区？所有未入库的暂存数据将被删除。', { danger: true, okText: '清空' })) return;
   await API('staging:clear');
-  toast('暂存区已清空');
+  toast('暂存区已清空', 'success');
   loadStats(); loadStaging(1);
 }
 
@@ -2863,20 +2999,20 @@ function invertExKw() { document.querySelectorAll('.exkw-check').forEach(c => c.
 async function restoreExKw() {
   const ids = getSelectedExKwIds();
   if (!ids.length) { toast('请先勾选要恢复的词'); return; }
-  if (!confirm(`确定将选中的 ${ids.length} 条词恢复到已入库列表？\n恢复后的词将豁免过滤词排除（不再被自动转移）`)) return;
+  if (!await showConfirm(`确定将选中的 ${ids.length} 条词恢复到已入库列表？\n恢复后的词将豁免过滤词排除（不再被自动转移）`, { okText: '恢复' })) return;
   try {
     const r = await API('excluded:restore', { ids });
-    toast(`已恢复 ${r.restored} 条${r.skipped ? `，${r.skipped} 条已存在于已入库列表（已从被过滤词表移除）` : ''}`);
+    toast(`已恢复 ${r.restored} 条${r.skipped ? `，${r.skipped} 条已存在于已入库列表（已从被过滤词表移除）` : ''}`, 'success');
     loadExcludedKw(); loadKeywords(kwPage); loadStats();
-  } catch (e) { toast('恢复失败: ' + e.message); }
+  } catch (e) { toast('恢复失败: ' + e.message, 'error'); }
 }
 async function deleteExKw() {
   const ids = getSelectedExKwIds();
   if (!ids.length) { toast('请先勾选要删除的词'); return; }
-  if (!confirm(`确定永久删除选中的 ${ids.length} 条词？此操作不可恢复。`)) return;
+  if (!await showConfirm(`确定永久删除选中的 ${ids.length} 条词？此操作不可恢复。`, { danger: true, okText: '永久删除' })) return;
   try {
     await API('excluded:delete', { ids });
-    toast(`已删除 ${ids.length} 条`);
+    toast(`已删除 ${ids.length} 条`, 'success');
     loadExcludedKw(); loadStats();
   } catch (e) { toast('删除失败: ' + e.message); }
 }
@@ -3007,7 +3143,7 @@ async function addKwLibrary() {
   });
 }
 async function delKwLibrary(lib) {
-  if (!confirm(`确定删除词库「${lib}」？（库内有关键词时不允许删除）`)) return;
+  if (!await showConfirm(`确定删除词库「${lib}」？（库内有关键词时不允许删除）`, { danger: true, okText: '删除' })) return;
   try {
     const r = await API('library:delete', { name: lib });
     kwLibraries = r.libraries;
@@ -3045,7 +3181,7 @@ async function addKwCat() {
   } catch (e) { toast('创建失败: ' + e.message); }
 }
 async function delKwCat(cat) {
-  if (!confirm(`确定删除类目「${cat}」？（类目下有关键词时不允许删除）`)) return;
+  if (!await showConfirm(`确定删除类目「${cat}」？（类目下有关键词时不允许删除）`, { danger: true, okText: '删除' })) return;
   try {
     const r = await API('library:cat:delete', { library: curKwLibrary, name: cat });
     kwCatsCache[curKwLibrary] = r.categories || [];
@@ -3088,11 +3224,11 @@ async function confirmPromoteLib() {
   $('promoteLibMask').classList.remove('show');
   try {
     let r;
-    if (promoteMode === 'all') r = await API('keywords:promote', { library, category });
-    else if (promoteMode === 'filtered' || promoteMode === 'wizardFiltered') {
+    if (promoteMode === 'filtered' || promoteMode === 'wizardFiltered') {
       const fp = {};
       Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined) fp[k] = v; });
       fp.excluded = '0'; fp.filtered = true;
+      fp.library = library; fp.category = category;
       delete fp.sort; delete fp.dir; delete fp.page; delete fp.limit;
       r = await API('keywords:promote', fp);
     }
@@ -3159,7 +3295,7 @@ async function confirmMoveDialog() {
   const dstCatDisplay = catDisplay(category);
   const srcLabel = moveIds ? `选中的 ${moveIds.length} 条` : `${moveSrcLib} · ${moveSrcCat ? catDisplay(moveSrcCat) : '全部类目'}`;
   if (!moveIds && library === moveSrcLib && moveSrcCat === category) { toast('源类目与目标类目相同'); return; }
-  if (!confirm(`确定将${srcLabel}${isFilter ? '过滤词' : '关键词'}迁移到「${library} · ${dstCatDisplay}」吗？`)) return;
+  if (!await showConfirm(`确定将${srcLabel}${isFilter ? '过滤词' : '关键词'}迁移到「${library} · ${dstCatDisplay}」吗？`, { okText: '迁移' })) return;
   $('moveDialogMask').classList.remove('show');
   try {
     let params;
@@ -3218,10 +3354,42 @@ function toggleAllKw(cb) {
 async function deleteKeywords() {
   const ids = [...document.querySelectorAll('.kw-check:checked')].map(c => +c.value);
   if (!ids.length) { toast('请先勾选要删除的关键词'); return; }
-  if (!confirm(`确定删除选中的 ${ids.length} 条关键词？`)) return;
+  if (!await showConfirm(`确定删除选中的 ${ids.length} 条关键词？`, { danger: true, okText: '删除' })) return;
   await API('keywords:delete', { ids });
-  toast(`已删除 ${ids.length} 条`);
+  toast(`已删除 ${ids.length} 条`, 'success');
   loadStats(); loadKeywords(kwPage);
+}
+// 清空当前词库（或当前类目）的所有已入库关键词 —— 二次确认防误操作
+async function clearCurrentKwLib() {
+  const lib = curKwLibrary;
+  if (!lib) { toast('请先选择词库'); return; }
+  const cat = curKwCat;
+  const scopeLabel = cat ? `「${lib} · ${catDisplay(cat)}」类目` : `「${lib}」词库`;
+  // 第一次确认
+  if (!await showConfirm(`确定要清空${scopeLabel}中的所有已入库关键词？`, { danger: true, okText: '清空' })) return;
+  // 第二次确认（二次确认，防误操作）
+  if (!await showConfirm(`⚠️ 再次确认：清空后数据不可恢复！\n确定要永久删除${scopeLabel}的全部关键词？`, { danger: true, okText: '确认清空', cancelText: '取消' })) return;
+  try {
+    const r = await API('keywords:clearLibrary', { library: lib, category: cat || '' });
+    toast(`已清空${scopeLabel}，共删除 ${r.deleted} 条关键词`, 'success');
+    loadStats(); loadKeywords(1); refreshKwLibraries();
+  } catch (e) { toast('清空失败: ' + e.message, 'error'); }
+}
+// 清空当前过滤词库（或当前类目）的所有过滤词 —— 二次确认防误操作
+async function clearCurrentFilterLib() {
+  const lib = curFilterLibrary;
+  if (!lib) { toast('请先选择词库'); return; }
+  const cat = curFilterCat;
+  const scopeLabel = cat ? `「${lib} · ${catDisplay(cat)}」类目` : `「${lib}」词库`;
+  // 第一次确认
+  if (!await showConfirm(`确定要清空${scopeLabel}中的所有过滤词？`, { danger: true, okText: '清空' })) return;
+  // 第二次确认（二次确认，防误操作）
+  if (!await showConfirm(`⚠️ 再次确认：清空后数据不可恢复！\n确定要永久删除${scopeLabel}的全部过滤词？`, { danger: true, okText: '确认清空', cancelText: '取消' })) return;
+  try {
+    const r = await API('filter:clearLibrary', { library: lib, category: cat || '' });
+    toast(`已清空${scopeLabel}，共删除 ${r.deleted} 条过滤词`, 'success');
+    loadFilters(1); loadStaging();
+  } catch (e) { toast('清空失败: ' + e.message, 'error'); }
 }
 // P6: 智能导出：有选中→导出选中，无选中→导出当前词库/类目+筛选条件下的全部
 function exportKeywordsSmart() {
@@ -3362,7 +3530,7 @@ async function doGlobalSearch() {
   } catch (e) { $('gsResults').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">搜索失败: ' + esc(e.message) + '</div>'; }
 }
 async function gsDelKw(id) {
-  if (!confirm('确定删除该关键词？')) return;
+  if (!await showConfirm('确定删除该关键词？', { danger: true, okText: '删除' })) return;
   try { await API('keywords:delete', { ids: [id] }); toast('已删除'); loadStats(); debounceGlobalSearch(); } catch (e) { toast('删除失败: ' + e.message); }
 }
 async function gsMoveKw(id, sel) {
@@ -3371,7 +3539,7 @@ async function gsMoveKw(id, sel) {
   try { await API('keywords:move', { ids: [id], library: lib }); toast(`已移至「${lib}」`); loadStats(); refreshKwLibraries(); debounceGlobalSearch(); } catch (e) { toast('移库失败: ' + e.message); }
 }
 async function gsDelStg(id) {
-  if (!confirm('确定从暂存区删除该关键词？')) return;
+  if (!await showConfirm('确定从暂存区删除该关键词？', { danger: true, okText: '删除' })) return;
   try { await API('staging:delete', { ids: [id] }); toast('已删除'); loadStats(); debounceGlobalSearch(); } catch (e) { toast('删除失败: ' + e.message); }
 }
 
@@ -3406,10 +3574,10 @@ async function runDedupCheck() {
 async function doDedupClean() {
   const keepLib = $('dedupKeepLib').value;
   if (!keepLib) { toast('请选择保留词库'); return; }
-  if (!confirm(`将保留「${keepLib}」中的词，删除其他库中的重复词。确定继续？`)) return;
+  if (!await showConfirm(`将保留「${keepLib}」中的词，删除其他库中的重复词。确定继续？`, { danger: true, okText: '清理重复' })) return;
   try {
     const r = await API('keywords:dedupClean', { keep_library: keepLib });
-    toast(`已清理 ${r.deleted} 条重复记录`);
+    toast(`已清理 ${r.deleted} 条重复记录`, 'success');
     runDedupCheck();
     loadStats();
     refreshKwLibraries();
@@ -3502,7 +3670,7 @@ async function addFilterLibrary() {
   });
 }
 async function delFilterLibrary(lib) {
-  if (!confirm(`确定删除过滤词库「${lib}」？（库内有过滤词时不允许删除）`)) return;
+  if (!await showConfirm(`确定删除过滤词库「${lib}」？（库内有过滤词时不允许删除）`, { danger: true, okText: '删除' })) return;
   try {
     await API('filter:library:delete', { name: lib });
     if (curFilterLibrary === lib) { curFilterLibrary = '通用词库'; curFilterCat = null; }
@@ -3570,7 +3738,7 @@ async function addFilterCat() {
   } catch (e) { toast('创建失败: ' + e.message); }
 }
 async function delFilterCat(name) {
-  if (!confirm(`确定删除类目【${name}】？该类目下所有过滤词将一并删除。`)) return;
+  if (!await showConfirm(`确定删除类目【${name}】？该类目下所有过滤词将一并删除。`, { danger: true, okText: '删除' })) return;
   await API('filter:cat:delete', { name, library: curFilterLibrary });
   if (curFilterCat === name) curFilterCat = null;
   toast('已删除类目及其过滤词，已重新计算排除标记');
@@ -3616,7 +3784,7 @@ function invertWords(listKey) {
 async function delSelectedWords(listKey) {
   const ids = [...document.querySelectorAll('.wcheck-' + listKey + ':checked')].map(c => +c.value);
   if (!ids.length) { toast('请先勾选要删除的词'); return; }
-  if (!confirm(`确定删除选中的 ${ids.length} 条？`)) return;
+  if (!await showConfirm(`确定删除选中的 ${ids.length} 条？`, { danger: true, okText: '删除' })) return;
   await API('filter:delete', { ids });
   toast(`已删除 ${ids.length} 条，已重新计算排除标记`);
   loadStats(); loadFilters(); loadStaging();
@@ -3769,9 +3937,9 @@ function ctxCfgMove(idx, dir) {
   renderCtxMenuCfg();
 }
 function ctxCfgToggle(idx) { ctxCfgDraft[idx].visible = !ctxCfgDraft[idx].visible; renderCtxMenuCfg(); }
-function ctxCfgDel(idx) {
+async function ctxCfgDel(idx) {
   const item = ctxCfgDraft[idx];
-  if (item.type === 'group' && item.children && item.children.length && !confirm('该分组下有子项，删除分组会同时删除子项。确定？')) return;
+  if (item.type === 'group' && item.children && item.children.length && !await showConfirm('该分组下有子项，删除分组会同时删除子项。确定？', { danger: true, okText: '删除' })) return;
   ctxCfgDraft.splice(idx, 1); renderCtxMenuCfg();
 }
 function ctxCfgMoveChild(pi, ci, dir) {
@@ -3837,8 +4005,8 @@ function ctxCfgConfirmAdd() {
   renderCtxMenuCfg();
   toast('菜单项已添加（记得点保存）');
 }
-function ctxCfgReset() {
-  if (!confirm('恢复默认菜单配置？')) return;
+async function ctxCfgReset() {
+  if (!await showConfirm('恢复默认菜单配置？', { okText: '恢复默认' })) return;
   ctxCfgDraft = JSON.parse(JSON.stringify(DEFAULT_CTX_MENU));
   renderCtxMenuCfg();
 }
@@ -3945,7 +4113,7 @@ async function loadBatches() {
 async function delBatch(id) {
   const b = batchesCache.find(x => x.id === id);
   const name = b ? b.file_name : '#' + id;
-  if (!confirm(`确定删除批次【${name}】？该批次仍在暂存表中的关键词将一并删除。`)) return;
+  if (!await showConfirm(`确定删除批次【${name}】？该批次仍在暂存表中的关键词将一并删除。`, { danger: true, okText: '删除' })) return;
   try {
     await API('batch:delete', { id });
     toast('批次已删除');
@@ -4047,7 +4215,7 @@ function toggleEffectMatched(btn) {
   loadEffect(1);
 }
 async function clearEffect() {
-  if (!confirm('确定清空所有效果数据？')) return;
+  if (!await showConfirm('确定清空所有效果数据？', { danger: true, okText: '清空' })) return;
   await API('effect:clear');
   toast('效果数据已清空');
   loadEffect(1);
@@ -4065,7 +4233,7 @@ async function backupDB() {
 }
 async function restoreDB() {
   if (!IS_ELECTRON) { toast('恢复功能仅在桌面版可用'); return; }
-  if (!confirm('恢复将用备份文件替换当前所有数据，确定继续？')) return;
+  if (!await showConfirm('恢复将用备份文件替换当前所有数据，确定继续？', { danger: true, okText: '恢复' })) return;
   try {
     const r = await window.electronAPI.restoreDB();
     if (r.canceled) return;
@@ -4085,11 +4253,61 @@ async function toggleLan() {
       updateLanUI({ running: false });
       toast('局域网共享已关闭');
     } else {
+      // 开启前保存用户自定义端口
+      const port = validateLanPort($('lanPortInput').value);
+      if (!port) { toast('端口无效，请输入 1024-65535 之间的数字'); return; }
+      await window.electronAPI.invoke('settings:set', { key: 'lan_port', value: String(port) });
       const r = await window.electronAPI.lanToggle(true);
       if (r.ok) { updateLanUI(r); toast('局域网共享已开启'); }
       else toast('开启失败: ' + (r.error || '未知错误'));
     }
   } catch (e) { toast('操作失败: ' + e.message); }
+}
+function validateLanPort(v) {
+  const n = parseInt(v, 10);
+  return (n >= 1024 && n <= 65535) ? n : 0;
+}
+// 端口修改：若共享正在运行则自动重启生效
+async function onLanPortChange() {
+  const port = validateLanPort($('lanPortInput').value);
+  if (!port) { toast('端口无效，请输入 1024-65535 之间的数字'); $('lanPortInput').value = '3456'; return; }
+  try {
+    await window.electronAPI.invoke('settings:set', { key: 'lan_port', value: String(port) });
+    const st = await window.electronAPI.lanStatus();
+    if (st.running) {
+      toast('端口已修改，正在重启共享…');
+      await window.electronAPI.lanToggle(false);
+      const r = await window.electronAPI.lanToggle(true);
+      if (r.ok) { updateLanUI(r); toast('共享已在新端口 ' + port + ' 重启'); }
+      else { updateLanUI({ running: false }); toast('重启失败: ' + (r.error || '未知错误')); }
+    } else {
+      toast('端口已保存为 ' + port + '，开启共享时生效');
+    }
+  } catch (e) { toast('端口保存失败: ' + e.message); }
+}
+// 启动时自动开启共享开关
+async function onLanAutoStartChange() {
+  const v = $('lanAutoStartChk').checked ? '1' : '0';
+  try {
+    await window.electronAPI.invoke('settings:set', { key: 'lan_auto_start', value: v });
+    toast(v === '1' ? '已设置：启动时自动开启局域网共享' : '已关闭：启动时不再自动开启共享');
+  } catch (e) { toast('保存失败: ' + e.message); }
+}
+// 开机自动启动开关
+async function onAutoLaunchChange() {
+  const enable = $('autoLaunchChk').checked;
+  try {
+    const r = await window.electronAPI.setAutoLaunch(enable);
+    if (r.enabled !== enable) {
+      $('autoLaunchChk').checked = r.enabled;
+      toast('设置未生效，请检查系统权限');
+    } else {
+      toast(enable ? '已设置开机自动启动' : '已取消开机自动启动');
+    }
+  } catch (e) {
+    $('autoLaunchChk').checked = !enable;
+    toast('设置失败: ' + e.message);
+  }
 }
 function updateLanUI(st) {
   const btn = $('lanToggleBtn');
@@ -4102,6 +4320,7 @@ function updateLanUI(st) {
     statusText.style.color = '#52c41a';
     urlBox.style.display = 'block';
     const port = st.port || 3456;
+    if ($('lanPortInput')) $('lanPortInput').value = port; // 同步端口输入框
     $('lanUrlList').innerHTML = (st.ips || ['127.0.0.1']).map(ip =>
       `<div style="display:flex;align-items:center;gap:8px">
         <code style="background:var(--bg,#f5f5f5);padding:4px 10px;border-radius:4px;font-size:13px">http://${ip}:${port}</code>
@@ -4120,13 +4339,84 @@ function initEnvMode() {
   if (IS_ELECTRON) {
     $('lanControls').style.display = 'block';
     $('backupBtns').style.display = 'flex';
+    // 加载用户保存的端口配置
+    window.electronAPI.invoke('settings:get', { key: 'lan_port', def: '3456' }).then(r => {
+      const port = parseInt(r.value, 10);
+      if (port >= 1024 && port <= 65535 && $('lanPortInput')) $('lanPortInput').value = port;
+    }).catch(() => {});
     window.electronAPI.lanStatus().then(st => updateLanUI(st)).catch(() => {});
+    // 加载"启动时自动开启共享"（默认关闭）
+    window.electronAPI.invoke('settings:get', { key: 'lan_auto_start', def: '0' }).then(r => {
+      if ($('lanAutoStartChk')) $('lanAutoStartChk').checked = r.value === '1';
+    }).catch(() => {});
+    // 加载开机自启状态（从系统注册表读取）
+    window.electronAPI.getAutoLaunch().then(r => {
+      if ($('autoLaunchChk')) $('autoLaunchChk').checked = !!r.enabled;
+    }).catch(() => {});
   } else {
     $('lanControls').style.display = 'none';
     $('lanBrowserNote').style.display = 'block';
     $('backupBtns').style.display = 'none';
   }
+  loadAppInfo(); // 加载软件名称/版本号（关于信息）
 }
+
+/* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
+let appInfoCache = { name: '关键词管理器', version: '1.2.0' };
+/* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
+const APP_CHANGELOG = [
+  {
+    version: '1.2.0',
+    date: '2026-10-28',
+    changes: [
+      '新增自定义颜色吸取功能：主题选择中新增「自定义颜色」，可吸取或输入任意颜色，自动派生整套配色',
+      '局域网共享默认关闭，需手动开启，提升数据安全',
+      '筛选工作台默认勾选系统列（是否排除、排除原因、来源平台），减少手动勾选',
+      '修复自定义颜色切回预设主题时内联样式残留导致颜色异常的问题',
+    ]
+  },
+  {
+    version: '1.1.0',
+    date: '2026-10-28',
+    changes: [
+      '向导筛选模板布局优化：模板下拉框独立占一行，样式与「导入时按模板映射解析」一致',
+      '应用、存为、删、存到工作台、工作台按钮统一移至模板下方一行，窄面板自动换行',
+      '新增软件内更新日志，可在「关于」弹窗中查看各版本更新内容',
+    ]
+  },
+];
+function renderChangelog() {
+  const box = $('aboutChangelog'); if (!box) return;
+  box.innerHTML = APP_CHANGELOG.map(e =>
+    `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #eee">` +
+    `<div style="display:flex;justify-content:space-between;align-items:baseline">` +
+    `<b style="color:var(--primary)">v${e.version}</b>` +
+    `<span style="font-size:11px;color:#bbb">${e.date}</span></div>` +
+    `<ul style="margin:4px 0 0;padding-left:18px;color:#666">` +
+    e.changes.map(c => `<li>${c}</li>`).join('') +
+    `</ul></div>`
+  ).join('');
+}
+async function loadAppInfo() {
+  try {
+    const r = await API('app:info', {});
+    appInfoCache = { name: r.name || '关键词管理器', version: r.version || '1.2.0' };
+  } catch { /* 读取失败用默认值 */ }
+  const ver = 'v' + appInfoCache.version;
+  if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;
+  if ($('sideAppVer')) $('sideAppVer').textContent = ver;
+  if ($('headAppVer')) $('headAppVer').textContent = ver;
+  document.title = appInfoCache.name + ' ' + ver; // 同步窗口标题栏（HTML title 会覆盖 BrowserWindow title）
+  if ($('aboutTitle')) $('aboutTitle').textContent = appInfoCache.name;
+  if ($('aboutName')) $('aboutName').textContent = appInfoCache.name;
+  if ($('aboutVer')) $('aboutVer').textContent = appInfoCache.version;
+  if ($('aboutVer2')) $('aboutVer2').textContent = appInfoCache.version;
+  if ($('aboutAppName')) $('aboutAppName').textContent = appInfoCache.name;
+}
+function showAbout() { renderChangelog(); $('aboutMask').classList.add('show'); }
+function hideAbout() { $('aboutMask').classList.remove('show'); }
+function showHelp() { $('helpMask').classList.add('show'); }
+function hideHelp() { $('helpMask').classList.remove('show'); }
 
 /* ===== 表头管理（数据列集中管理） ===== */
 let mgrColumnsCache = [];   // imported_columns
@@ -4175,6 +4465,16 @@ async function loadHeaderMgr() {
     if (chk) chk.checked = !!setR.autoAdd;
     renderHeaderMgr();
   } catch (e) { toast('加载表头管理失败: ' + e.message); }
+}
+// 保存"允许导入时自动添加新表头为数据列"开关状态（持久化到 settings 表）
+async function mgrSetAutoAdd(checked) {
+  try {
+    await API('columns:setSettings', { autoAdd: !!checked });
+    toast(checked ? '已开启：导入时自动添加新表头为数据列' : '已关闭：导入向导中未识别列默认忽略');
+  } catch (e) {
+    toast('保存设置失败: ' + e.message);
+    const chk = $('mgrAutoAdd'); if (chk) chk.checked = !checked; // 保存失败回滚复选框
+  }
 }
 function renderHeaderMgr() {
   const box = $('mgrColList');
@@ -4321,8 +4621,8 @@ async function mgrSetType(field, type) {
     toast('已设为' + MGR_TYPE_NAMES[type] + '类型');
   } catch (e) { toast('设置类型失败: ' + e.message); loadHeaderMgr(); }
 }
-function mgrDeleteColumn(field, title) {
-  if (!confirm(`确定删除数据列「${title}」？\n\n该操作将：\n• 清除该列在所有表中的数据\n• 从列设置/筛选指标中隐藏\n\n字段映射关系永久保留，重新导入同名列会自动映射到原字段；也可在"已隐藏列"区恢复显示。`)) return;
+async function mgrDeleteColumn(field, title) {
+  if (!await showConfirm(`确定删除数据列「${title}」？\n\n该操作将：\n• 清除该列在所有表中的数据\n• 从列设置/筛选指标中隐藏\n\n字段映射关系永久保留，重新导入同名列会自动映射到原字段；也可在"已隐藏列"区恢复显示。`, { danger: true, okText: '删除' })) return;
   API('columns:delete', { field }).then(async (r) => {
     await loadHeaderMgr();
     refreshImportedColumns();
@@ -4552,7 +4852,7 @@ async function newModel() {
 
 async function delModel(id) {
   const m = modelsCache.find(x => x.id === id);
-  if (!confirm(`确定删除模板【${m ? m.name : id}】？`)) return;
+  if (!await showConfirm(`确定删除模板【${m ? m.name : id}】？`, { danger: true, okText: '删除' })) return;
   try {
     await API('model:delete', { id });
     if (curModelId === id) curModelId = null;
@@ -4569,6 +4869,24 @@ let pendingExportIds = null; // 导出选中行时暂存 id 列表
 async function openModelPick(type, ids) {
   pendingExportType = type;
   pendingExportIds = (ids && ids.length) ? ids : null;
+  // 查询本次导出数量（选中→选中数；未选中→按当前筛选条件查总数）
+  let cnt = 0;
+  try {
+    if (type === 'keywords') {
+      if (pendingExportIds) cnt = pendingExportIds.length;
+      else {
+        const params = { limit: 1 };
+        Object.entries(sharedFilterParams('kf')).forEach(([k, v]) => { if (v !== '' && v != null) params[k] = v; });
+        if (curKwLibrary && curKwLibrary !== '全部') params.library = curKwLibrary;
+        if (curKwCat) params.category = curKwCat;
+        cnt = (await API('keywords:list', params)).total || 0;
+      }
+    } else if (type === 'staging') {
+      const params = { limit: 1 };
+      Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined && k !== 'excluded') params[k] = v; });
+      cnt = (await API('staging:list', params)).total || 0;
+    }
+  } catch {}
   try {
     const r = await API('model:list');
     modelsCache = r.rows;
@@ -4582,6 +4900,7 @@ async function openModelPick(type, ids) {
       <span style="color:#bbb;font-size:11px;margin-left:auto">${m.columns.length}列</span>
     </label>`
   ).join('');
+  $('modelPickCount').textContent = cnt;
   $('modelPickMask').classList.add('show');
 }
 function closeModelPick() { $('modelPickMask').classList.remove('show'); }
@@ -4765,6 +5084,46 @@ function toggleWizNewSource() {
 }
 function onWizSourceChange() { /* 预留：来源下拉变化时联动 */ }
 
+/* ===== 来源平台管理（删除用户新建的来源） ===== */
+async function showSourceManager() {
+  $('sourceMgrMask').classList.add('show');
+  await refreshSourceMgrList();
+}
+function hideSourceManager() { $('sourceMgrMask').classList.remove('show'); }
+async function refreshSourceMgrList() {
+  const list = $('sourceMgrList');
+  const empty = $('sourceMgrEmpty');
+  const sources = importSourcesCache;
+  if (!sources.length) { list.innerHTML = ''; empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  list.innerHTML = sources.map(s =>
+    `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 4px;border-bottom:1px solid #f0f0f0">
+      <span style="font-size:13px">${esc(s)}</span>
+      <button class="btn btn-outline btn-sm" style="color:#e81123;border-color:#e81123" onclick="deleteImportSource('${esc(s)}')">删除</button>
+    </div>`).join('');
+}
+async function deleteImportSource(name) {
+  if (!await showConfirm(`确定删除来源平台「${name}」？\n（仅从下拉列表移除，不影响已导入的关键词数据）`, { danger: true, okText: '删除' })) return;
+  try {
+    const r = await API('sources:delete', { name });
+    importSourcesCache = r.sources || [];
+    await refreshSourceMgrList();
+    // 同步刷新导入向导来源下拉
+    const sel = $('wizSourceSel');
+    if (sel && sel.style.display !== 'none') {
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">不指定来源</option>' +
+        importSourcesCache.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      if (!importSourcesCache.includes(cur)) sel.value = '';
+      else sel.value = cur;
+    }
+    // 同步刷新筛选面板来源下拉
+    fillPlatformOptions('wf'); fillPlatformOptions('kf');
+    if (r.usedBy > 0) toast(`已删除「${name}」（该来源仍有 ${r.usedBy} 条历史数据保留）`);
+    else toast(`已删除来源「${name}」`);
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+
 async function confirmImportWizard() {
   const mapping = {};
   document.querySelectorAll('.wiz-map-row').forEach(row => {
@@ -4786,12 +5145,67 @@ async function confirmImportWizard() {
 function cancelImportWizard() { $('importWizardMask').classList.remove('show'); toast('已取消导入'); }
 
 /* ===== 初始化 ===== */
-// 主题切换（CSS变量，5套配色，localStorage持久化）
+// 主题切换（CSS变量，5套配色+自定义颜色，localStorage持久化）
 function applyTheme(name) {
   document.body.dataset.theme = name;
   try { localStorage.setItem('app_theme', name); } catch {}
   const sel = $('themeSel');
   if (sel) sel.value = name;
+  const row = $('customColorRow');
+  if (row) row.style.display = name === 'custom' ? 'flex' : 'none';
+  if (name === 'custom') {
+    try { const c = localStorage.getItem('app_custom_color') || '#2f54eb'; applyCustomColor(c); } catch {}
+  } else {
+    // 切回预设主题时清除自定义内联样式，否则会覆盖CSS主题变量
+    const props = ['--primary','--primary-dark','--primary-light','--primary-bg','--primary-bg2','--primary-border','--primary-text','--primary-soft','--primary-soft2','--hover-bg','--header-grad','--bar-grad'];
+    props.forEach(p => document.body.style.removeProperty(p));
+  }
+}
+// ===== 自定义颜色吸取 =====
+function hexToRgb(hex) {
+  const m = hex.replace('#', '');
+  const v = m.length === 3 ? m.split('').map(c => c + c).join('') : m;
+  return { r: parseInt(v.slice(0, 2), 16), g: parseInt(v.slice(2, 4), 16), b: parseInt(v.slice(4, 6), 16) };
+}
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+}
+function mixColor(hex, target, ratio) {
+  const c = hexToRgb(hex), t = hexToRgb(target);
+  return rgbToHex(c.r + (t.r - c.r) * ratio, c.g + (t.g - c.g) * ratio, c.b + (t.b - c.b) * ratio);
+}
+function applyCustomColor(hex) {
+  hex = hex.startsWith('#') ? hex : '#' + hex;
+  const s = document.body.style;
+  s.setProperty('--primary', hex);
+  s.setProperty('--primary-dark', mixColor(hex, '#000000', 0.25));
+  s.setProperty('--primary-light', mixColor(hex, '#ffffff', 0.3));
+  s.setProperty('--primary-bg', mixColor(hex, '#ffffff', 0.92));
+  s.setProperty('--primary-bg2', mixColor(hex, '#ffffff', 0.96));
+  s.setProperty('--primary-border', mixColor(hex, '#ffffff', 0.55));
+  s.setProperty('--primary-text', mixColor(hex, '#000000', 0.2));
+  s.setProperty('--primary-soft', hex + '59');
+  s.setProperty('--primary-soft2', hex + '80');
+  s.setProperty('--hover-bg', mixColor(hex, '#ffffff', 0.92));
+  s.setProperty('--header-grad', `linear-gradient(135deg,${mixColor(hex, '#000000', 0.15)},${mixColor(hex, '#ffffff', 0.15)})`);
+  s.setProperty('--bar-grad', `linear-gradient(90deg,${mixColor(hex, '#ffffff', 0.15)},${hex})`);
+  const pick = $('customColorPick'); if (pick) pick.value = hex;
+  const hexIn = $('customColorHex'); if (hexIn) hexIn.value = hex;
+}
+function onCustomColorPick(hex) {
+  applyCustomColor(hex);
+  try { localStorage.setItem('app_custom_color', hex); } catch {}
+  toast('已应用自定义颜色 ' + hex);
+}
+function onCustomColorHex(v) {
+  v = v.trim();
+  if (!/^#?[0-9a-fA-F]{6}$/.test(v)) { toast('请输入6位十六进制颜色值，如 #2f54eb'); const old = localStorage.getItem('app_custom_color') || '#2f54eb'; $('customColorHex').value = old; return; }
+  onCustomColorPick(v.startsWith('#') ? v : '#' + v);
+}
+function resetCustomColor() {
+  applyCustomColor('#2f54eb');
+  try { localStorage.setItem('app_custom_color', '#2f54eb'); } catch {}
+  toast('已重置为默认靛蓝');
 }
 (function initTheme() {
   let t = 'blue';
@@ -4861,12 +5275,34 @@ document.addEventListener('keydown', e => {
     if (id) { const el = $(id); if (el) { el.focus(); el.select(); } }
     return;
   }
+  // Ctrl+A：全选当前页表格行（焦点不在输入控件时保留原生全选行为）
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (curTab === 'work' || curTab === 'keywords') {
+      const cb = $(curTab === 'work' ? 'workCheckAll' : 'kwCheckAll');
+      if (cb) { e.preventDefault(); cb.checked = true; cb.dispatchEvent(new Event('change')); }
+    } else if (curTab === 'excluded') {
+      e.preventDefault();
+      document.querySelectorAll('.exkw-check').forEach(c => c.checked = true);
+      updateExKwSelInfo();
+    }
+    return;
+  }
+  // Alt+1/2/3：快速切换核心标签页
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && ['1','2','3'].includes(e.key)) {
+    const tabMap = { '1': 'work', '2': 'keywords', '3': 'excluded' };
+    const tab = tabMap[e.key];
+    if (tab && curTab !== tab) { e.preventDefault(); switchTab(tab); }
+    return;
+  }
   if (e.key === 'Escape') {
     const shown = document.querySelectorAll('.modal-mask.show');
     if (shown.length) {
       e.preventDefault();
       shown.forEach(m => {
         if (m.id === 'inputDialogMask') cancelInputDialog();
+        else if (m.id === 'confirmMask') resolveConfirm(false);
         else m.classList.remove('show');
       });
     }

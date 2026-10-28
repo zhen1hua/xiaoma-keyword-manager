@@ -11,6 +11,7 @@ const os = require('os');
 let server = null;
 let dbModule = null;
 const PORT = 3456;
+let currentPort = PORT; // 实际运行端口（允许用户自定义）
 
 // 获取本机局域网 IP 列表（排除回环和虚拟网卡常见前缀）
 function getLanIPs() {
@@ -32,7 +33,8 @@ function getLanIPs() {
 
 function start(db, port) {
   port = port || PORT;
-  if (server) return Promise.resolve({ ok: true, alreadyRunning: true, port, ips: getLanIPs() });
+  if (server) return Promise.resolve({ ok: true, alreadyRunning: true, running: true, port: currentPort, ips: getLanIPs() });
+  currentPort = port;
   dbModule = db;
   const publicDir = path.join(__dirname, 'public');
 
@@ -91,7 +93,7 @@ function start(db, port) {
     });
     server.listen(port, '0.0.0.0', () => {
       console.log(`[局域网共享] 已开启，端口 ${port}`);
-      resolve({ ok: true, port, ips: getLanIPs() });
+      resolve({ ok: true, running: true, port, ips: getLanIPs() });
     });
   });
 }
@@ -106,7 +108,7 @@ function stop() {
 }
 
 function status() {
-  return { running: !!server, port: PORT, ips: getLanIPs() };
+  return { running: !!server, port: currentPort, ips: getLanIPs() };
 }
 
 module.exports = { start, stop, status, getLanIPs };

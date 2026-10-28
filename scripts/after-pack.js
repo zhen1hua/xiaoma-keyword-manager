@@ -41,4 +41,31 @@ del('vk_swiftshader_icd.json');
 
 // 5. d3dcompiler_47.dll 保留（ANGLE 渲染需要，防无 GPU 机器异常）
 
+// 6. 数据保护（关键！）：强制删除输出目录中的 data 目录
+//    确保打包产物绝不包含数据库文件，用户解压覆盖新版本时不会覆盖已有数据
+//    （package.json 的 --ignore 已排除 data，此处为双保险）
+//    注意：data 可能出现在两处——exe 同级（极少见）和 resources/app/data（源码复制位置）
+const dataDirs = [
+  path.join(appDir, 'data'),
+  path.join(appDir, 'resources', 'app', 'data')
+];
+for (const dataDir of dataDirs) {
+  if (fs.existsSync(dataDir)) {
+  let dataFiles = 0;
+  const rmDir = (d) => {
+    for (const f of fs.readdirSync(d)) {
+      const full = path.join(d, f);
+      if (fs.statSync(full).isDirectory()) rmDir(full);
+      else { fs.unlinkSync(full); dataFiles++; }
+    }
+    fs.rmdirSync(d);
+  };
+  rmDir(dataDir);
+  console.log(`[数据保护] 已删除 ${path.relative(appDir, dataDir)} (${dataFiles} 个文件) —— 确保不覆盖用户数据`);
+  }
+}
+if (!fs.existsSync(path.join(appDir, 'resources', 'app', 'data')) && !fs.existsSync(path.join(appDir, 'data'))) {
+  console.log('[数据保护] 打包产物无 data/，用户数据安全 ✓');
+}
+
 console.log(`[清理] 完成，共节省 ${savedMB.toFixed(1)}MB`);

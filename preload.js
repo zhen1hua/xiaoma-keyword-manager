@@ -15,5 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   restoreDB: () => ipcRenderer.invoke('db:restore'),
   // 局域网共享
   lanToggle: (enable) => ipcRenderer.invoke('lan:toggle', enable),
-  lanStatus: () => ipcRenderer.invoke('lan:status')
+  lanStatus: () => ipcRenderer.invoke('lan:status'),
+  // 开机自动启动
+  setAutoLaunch: (enable) => ipcRenderer.invoke('app:setAutoLaunch', enable),
+  getAutoLaunch: () => ipcRenderer.invoke('app:getAutoLaunch')
 });

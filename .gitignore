@@ -5,6 +5,7 @@ data/*.db-shm
 data/*.db-wal
 backups/
 data/backups/
+dist_data_backup/
 *.log
-data_test_p0/
 _diff_*.txt
+scripts/tmp_query.js

@@ -59,7 +59,7 @@ function markEngineDirty() { engineDirty = true; }
 
 
 // ===== 初始化（dataDir 由主进程指定，打包后放 exe 同级）=====
-function init(dataDir) {
+function init(dataDir, opts = {}) {
   if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, 'keywords.db');
   db = new DatabaseSync(dbPath);
@@ -284,7 +284,8 @@ function init(dataDir) {
   } catch { /* 全新库无需同步 */ }
   // 初始化默认词库列表
   if (!getSetting('kw_libraries', '')) setSetting('kw_libraries', JSON.stringify(['通用库']));
-  initDefaultFilters();
+  // 打包版跳过预设过滤词初始化（用户自定义数据从零开始）；开发版保留预设便于测试
+  if (!opts.skipDefaults) initDefaultFilters();
   initDefaultModels();
   migrateCustomFieldTitles(); // 补全旧自定义字段缺失的中文标题
   migrateFilterLibraries(); // 品牌词合并到通用过滤词库 + 行业词库归类 + 类目表迁移
@@ -440,6 +441,18 @@ function addImportSource(name) {
   const list = getImportSources();
   if (!list.includes(src)) { list.push(src); setSetting('import_sources', JSON.stringify(list)); }
   return list;
+}
+// 删除来源平台选项（仅删选项，不影响已导入数据；返回被使用计数供前端提示）
+function removeImportSource(name) {
+  const src = String(name || '').trim();
+  if (!src) throw new Error('缺少来源名称');
+  const list = getImportSources();
+  if (!list.includes(src)) throw new Error('来源「' + src + '」不存在');
+  setSetting('import_sources', JSON.stringify(list.filter(s => s !== src)));
+  // 统计该来源被多少条数据引用（仅提示，不阻止删除）
+  const kwCnt = db.prepare('SELECT COUNT(*) AS c FROM keywords WHERE source_platform = ?').get(src).c;
+  const stgCnt = db.prepare('SELECT COUNT(*) AS c FROM staging WHERE source_platform = ?').get(src).c;
+  return { sources: getImportSources(), usedBy: kwCnt + stgCnt };
 }
 // ===== 累计导入列（列设置动态化的数据源）=====
 function getImportColumns() {
@@ -1413,6 +1426,17 @@ async function handleAPI(action, p = {}) {
         db.prepare(`DELETE FROM keywords WHERE id IN (${ph})`).run(...p.ids);
       }
       return { ok: true };
+    // --- 清空指定词库（可选类目）的所有关键词 ---
+    case 'keywords:clearLibrary': {
+      const library = String(p.library || '').trim();
+      if (!library) throw new Error('请指定要清空的词库');
+      const category = String(p.category || '').trim();
+      let sql, params;
+      if (category) { sql = 'DELETE FROM keywords WHERE library = ? AND category = ?'; params = [library, category]; }
+      else { sql = 'DELETE FROM keywords WHERE library = ?'; params = [library]; }
+      const r = db.prepare(sql).run(...params);
+      return { ok: true, deleted: r.changes };
+    }
     // --- 品牌词库（已合并到通用过滤词库 category='brand'，保留 API 兼容） ---
     case 'brand:list': {
       const page = Math.max(1, parseInt(p.page) || 1);
@@ -1486,6 +1510,18 @@ async function handleAPI(action, p = {}) {
         markEngineDirty(); await recomputeExcluded();
       }
       return { ok: true };
+    // --- 清空指定过滤词库（可选类目）的所有过滤词 ---
+    case 'filter:clearLibrary': {
+      const library = String(p.library || '').trim();
+      if (!library) throw new Error('请指定要清空的词库');
+      const category = String(p.category || '').trim();
+      let sql, params;
+      if (category) { sql = 'DELETE FROM filter_words WHERE library = ? AND category = ?'; params = [library, category]; }
+      else { sql = 'DELETE FROM filter_words WHERE library = ?'; params = [library]; }
+      const r = db.prepare(sql).run(...params);
+      markEngineDirty(); await recomputeExcluded();
+      return { ok: true, deleted: r.changes };
+    }
     case 'filter:move': {
       // 按ids迁移（勾选部分词）：ids → library+category（目标类目必填）
       if (Array.isArray(p.ids) && p.ids.length) {
@@ -1816,6 +1852,15 @@ async function handleAPI(action, p = {}) {
     // --- 设置 ---
     case 'settings:get':
       return { value: getSetting(p.key, p.def !== undefined ? p.def : null) };
+    // --- 关于（软件名称/版本号自动从 package.json 读取，随版本迭代）---
+    case 'app:info': {
+      let version = '1.0.0';
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf-8'));
+        if (pkg.version) version = pkg.version;
+      } catch { /* 读取失败用默认版本号 */ }
+      return { name: '关键词管理器', version };
+    }
     case 'settings:set':
       setSetting(p.key, p.value);
       return { ok: true };
@@ -1879,6 +1924,8 @@ async function handleAPI(action, p = {}) {
       return { sources: getImportSources() };
     case 'sources:add':
       return { sources: addImportSource(p.name) };
+    case 'sources:delete':
+      return removeImportSource(p.name);
     // --- 累计导入列（列设置动态化）---
     case 'columns:list':
       return { columns: getImportColumns(), hidden: getHiddenColumns() };
@@ -2341,4 +2388,4 @@ function close() {
   if (db) { checkpoint(); try { db.close(); } catch { /* 忽略 */ } db = null; }
 }
 
-module.exports = { init, handleAPI, checkpoint, close, initMatchWorker, closeMatchWorker };
+module.exports = { init, handleAPI, checkpoint, close, initMatchWorker, closeMatchWorker, getSetting };

@@ -13,3 +13,9 @@
 - [向导式筛选体系](project_p7_progressive_filter.md) — 六步向导筛选+模板/记忆/工作台三大辅助功能的实现架构
 
 - [永久忽略误报文件](feedback_ignore_false_files.md) — 关键词过滤器.html和test_csv_debug.js是系统误报，永久忽略不要再检查
+
+- [打包与数据保护设计](project_packaging_data_protection.md) — electron-packager免安装打包、跳过预设词、防覆盖用户数据三重保障、局域网端口自定义
+
+- [托盘常驻+开机自启+局域网自动开启](project_tray_autostart_lan.md) — 关闭/最小化均隐藏到系统托盘、退出仅托盘右键、开机自启、局域网默认自动开启的设计决策
+
+- [版本迭代与更新日志规则](feedback_version_iteration.md) — 版本号按更新大小自动迭代（小更新迭代小版本、大更新迭代大版本），更新日志写在软件内关于弹窗，不追溯历史记录
