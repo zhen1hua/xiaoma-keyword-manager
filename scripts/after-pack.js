@@ -1,9 +1,9 @@
 // 打包后清理脚本：删除非必要文件，减小体积（由 npm run pack 串联调用）
-// 用法: node scripts/after-pack.js [输出目录]（默认 dist/关键词管理器-win32-x64）
+// 用法: node scripts/after-pack.js [输出目录]（默认 dist/小马过河关键词管理器-win32-x64）
 const fs = require('fs');
 const path = require('path');
 
-const appDir = process.argv[2] || path.join(__dirname, '..', 'dist', '关键词管理器-win32-x64');
+const appDir = process.argv[2] || path.join(__dirname, '..', 'dist', '小马过河关键词管理器-win32-x64');
 if (!fs.existsSync(appDir)) { console.error('输出目录不存在:', appDir); process.exit(1); }
 
 let savedMB = 0;

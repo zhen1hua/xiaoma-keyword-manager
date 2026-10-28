@@ -4,7 +4,7 @@ description: Electron桌面应用架构、导入向导、词库管理、字段�
 type: project
 ---
 
-Electron 桌面应用（2026-10）。架构：main.js + preload.js + db.js(handleAPI) + public/index.html。Electron v45，node:sqlite。软件名"关键词管理器"（原名直通车关键词过滤器，文件已改名）。
+Electron 桌面应用（2026-10）。架构：main.js + preload.js + db.js(handleAPI) + public/index.html。Electron v45，node:sqlite。软件名"小马过河关键词管理器"（原名关键词管理器/直通车关键词过滤器，v1.2.0起更名）。
 
 **基础设计：** settings 表存配置；exclude_reason 格式 `分类|命中词`；FTS5 trigram；表头模板 header_models；pinyin.js 中文列名→英文字段名；导入向导 import:preview→向导→import；字段中文化；kw_libraries 词库管理；Electron 禁用 prompt() 用 showInputDialog；批次限30条。
 

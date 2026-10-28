@@ -1,5 +1,5 @@
 // ============================================================
-// 关键词管理器 - Electron 主进程
+// 小马过河关键词管理器 - Electron 主进程
 // ============================================================
 const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
@@ -19,7 +19,7 @@ function showTrayHintOnce() {
   hasShownTrayHint = true;
   try {
     tray.displayBalloon({
-      title: '关键词管理器仍在运行',
+      title: '小马过河关键词管理器仍在运行',
       content: '软件已最小化到系统托盘，双击托盘图标可重新打开。如需完全退出，请右键托盘图标选择"退出"。',
       iconType: 'info'
     });
@@ -89,9 +89,9 @@ function createTray() {
   const menu = Menu.buildFromTemplate([
     { label: '显示主窗口', click: () => showMainWindow() },
     { type: 'separator' },
-    { label: '退出关键词管理器', click: () => { isQuitting = true; app.quit(); } }
+    { label: '退出小马过河关键词管理器', click: () => { isQuitting = true; app.quit(); } }
   ]);
-  tray.setToolTip('关键词管理器（双击打开）');
+  tray.setToolTip('小马过河关键词管理器（双击打开）');
   tray.setContextMenu(menu);
   tray.on('double-click', () => showMainWindow());
   tray.on('click', () => showMainWindow());
@@ -109,7 +109,7 @@ function createWindow() {
     height: 860,
     minWidth: 960,
     minHeight: 640,
-    title: '关键词管理器 v' + app.getVersion(),
+    title: '小马过河关键词管理器 v' + app.getVersion(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -146,7 +146,7 @@ function createWindow() {
 // 第二个实例启动时直接退出；已运行实例收到 second-instance 事件后弹出主窗口
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
-  console.log('关键词管理器已在运行，本次启动自动退出。');
+  console.log('小马过河关键词管理器已在运行，本次启动自动退出。');
   app.quit();
 } else {
   app.on('second-instance', () => {

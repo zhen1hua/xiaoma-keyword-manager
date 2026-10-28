@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>关键词管理器</title>
+<title>小马过河关键词管理器</title>
 <style>
 /* ===== 主题变量（5套配色，body[data-theme] 切换）===== */
 :root, body[data-theme="blue"] {
@@ -339,7 +339,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
 </head>
 <body>
 <div class="header">
-  <h1>关键词管理器 <span id="headAppVer" style="font-size:13px;font-weight:400;opacity:.75"></span></h1>
+  <h1>小马过河关键词管理器 <span id="headAppVer" style="font-size:13px;font-weight:400;opacity:.75"></span></h1>
   <div class="stats">
     <div class="s"><div class="n" id="hStatKw">0</div>已入库</div>
     <div class="s"><div class="n" id="hStatStg">0</div>待处理</div>
@@ -388,7 +388,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         📖 帮助文档
       </div>
       <div onclick="showAbout()" style="font-size:12px;color:#999;cursor:pointer;text-align:center;user-select:none" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='#999'">
-        关于 <span id="sideAppName">关键词管理器</span> <span id="sideAppVer" style="color:#ccc"></span>
+        关于 <span id="sideAppName">小马过河关键词管理器</span> <span id="sideAppVer" style="color:#ccc"></span>
       </div>
     </div>
   </div>
@@ -832,16 +832,16 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
 <!-- 关于弹窗 -->
 <div class="modal-mask" id="aboutMask">
   <div class="modal" style="width:400px">
-    <div class="modal-head">关于 <span id="aboutAppName">关键词管理器</span> <span class="close" onclick="hideAbout()">✕</span></div>
+    <div class="modal-head">关于 <span id="aboutAppName">小马过河关键词管理器</span> <span class="close" onclick="hideAbout()">✕</span></div>
     <div class="modal-body">
       <div style="text-align:center;margin-bottom:18px">
         <div style="font-size:40px;margin-bottom:8px">🗂️</div>
-        <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">关键词管理器</div>
+        <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">小马过河关键词管理器</div>
         <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.2.0</span></div>
       </div>
       <div style="font-size:13px;color:#555;line-height:2.2">
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">软件名称</span><b id="aboutName">关键词管理器</b>
+          <span style="color:#999">软件名称</span><b id="aboutName">小马过河关键词管理器</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">版本号</span><b id="aboutVer2">1.2.0</b>
@@ -4362,7 +4362,7 @@ function initEnvMode() {
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '关键词管理器', version: '1.2.0' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.2.0' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
   {
@@ -4400,7 +4400,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '关键词管理器', version: r.version || '1.2.0' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.2.0' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;

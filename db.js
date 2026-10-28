@@ -1,5 +1,5 @@
 // ============================================================
-// 关键词管理器 - 数据库模块
+// 小马过河关键词管理器 - 数据库模块
 // 从 server.js 抽取，供 Electron 主进程通过 IPC 调用
 // ============================================================
 const { DatabaseSync } = require('node:sqlite');
@@ -1859,7 +1859,7 @@ async function handleAPI(action, p = {}) {
         const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf-8'));
         if (pkg.version) version = pkg.version;
       } catch { /* 读取失败用默认版本号 */ }
-      return { name: '关键词管理器', version };
+      return { name: '小马过河关键词管理器', version };
     }
     case 'settings:set':
       setSetting(p.key, p.value);
