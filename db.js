@@ -363,7 +363,7 @@ function addCustomField(name) {
   // 中文名唯一性：已有同名字段则直接复用，不允许创建重复的中文映射字段名
   const titleMap = getAllFieldTitleMap();
   if (titleMap[cnName]) return { ok: true, field: titleMap[cnName], existed: true, reused: true, title: cnName };
-  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、\"自定义指标\"→  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、"自定义指标"→zidingyizhibiao））
+  // 先按预设/拼音生成英文字段名（如"点击率"→click_rate、"自定义指标"→zidingyizhibiao）
   let field = suggestFieldName(cnName);
   if (!field) throw new Error('字段名不能为空');
   if (field.length > 40) field = field.slice(0, 40);
@@ -999,8 +999,8 @@ function buildStagingWhere(p, skipDims) {
           continue;
         }
         if (!stagingCols.includes(field)) continue;
-        if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
-        if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
+        if (range.min != null && range.min !== '') { where.push(`"${field}" >= ?`); params.push(parseFloat(range.min) || 0); }
+        if (range.max != null && range.max !== '') { where.push(`"${field}" <= ?`); params.push(parseFloat(range.max) || 0); }
       }
     } catch {}
   }
@@ -1082,8 +1082,8 @@ function buildKeywordsWhere(p) {
           continue;
         }
         if (!kwCols.includes(field)) continue;
-        if (range.min != null && range.min !== '') { where.push(`${field} >= ?`); params.push(parseFloat(range.min) || 0); }
-        if (range.max != null && range.max !== '') { where.push(`${field} <= ?`); params.push(parseFloat(range.max) || 0); }
+        if (range.min != null && range.min !== '') { where.push(`"${field}" >= ?`); params.push(parseFloat(range.min) || 0); }
+        if (range.max != null && range.max !== '') { where.push(`"${field}" <= ?`); params.push(parseFloat(range.max) || 0); }
       }
     } catch {}
   }

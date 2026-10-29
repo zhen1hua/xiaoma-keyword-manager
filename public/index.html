@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -357,15 +357,13 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
     <div class="side-item" data-tab="excluded" onclick="switchTab('excluded')">🚫 被过滤词</div>
     <div class="side-group-title" style="cursor:pointer;user-select:none" onclick="toggleSideGroup('dataMgrGroup', this)"><span class="sg-arrow">▸</span> 数据管理</div>
     <div id="dataMgrGroup" style="display:none">
-      <div class="side-sub" data-tab="batches" onclick="switchTab('batches')">导入批次</div>
       <div class="side-sub" data-tab="effect" onclick="switchTab('effect')">效果数据回填</div>
       <div class="side-sub" data-tab="charts" onclick="switchTab('charts')">统计图表</div>
       <div class="side-sub" data-tab="backup" onclick="switchTab('backup')">备份与恢复</div>
-      <div class="side-sub" data-tab="headers-mgr" onclick="switchTab('headers-mgr')">表头管理</div>
-      <div class="side-sub" data-tab="headers" onclick="switchTab('headers')">导出表头模板</div>
+      <div class="side-sub" data-tab="trash" onclick="switchTab('trash')">🗑️ 回收站</div>
+      <div class="side-sub" data-tab="headers-mgr" onclick="switchTab('headers-mgr')">字段与模板</div>
       <div class="side-sub" onclick="openGlobalSearch()">🔍 全局搜索</div>
       <div class="side-sub" onclick="openDedupCheck()">♻️ 跨库去重检测</div>
-      <div class="side-sub" onclick="openCompareLibs()">⚖️ 库间对比</div>
     </div>
     <div style="padding:10px 16px;border-top:1px solid #f0f0f0;margin-top:8px">
       <div style="font-size:11px;color:#aaa;margin-bottom:6px">界面主题</div>
@@ -470,7 +468,11 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
             <thead id="workHead"></thead>
             <tbody id="workBody"></tbody>
           </table>
-          <div class="empty-state" id="workEmpty"><div class="big">📋</div><div>上传CSV文件开始筛选</div><div class="empty-sub">拖拽或点击上方上传区，导入淘宝导出的关键词CSV</div></div>
+          <div class="empty-state" id="workEmpty"><div class="big">📋</div><div>上传CSV文件开始筛选</div><div class="empty-sub">拖拽或点击上方上传区，导入淘宝导出的关键词CSV</div><div style="display:flex;gap:16px;margin-top:24px;flex-wrap:wrap;justify-content:center;text-align:left">
+            <div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">① 上传文件</div><div style="font-size:12px;color:#888;line-height:1.6">将直通车导出的 CSV/Excel/TXT 拖入上方上传区</div></div>
+            <div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">② 配过滤词库</div><div style="font-size:12px;color:#888;line-height:1.6">在左侧过滤词库中添加品牌词、疑问词等，自动排除无效词</div></div>
+            <div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">③ 筛选入库</div><div style="font-size:12px;color:#888;line-height:1.6">用筛选条件或🧭向导筛选挑出优质词，入库管理导出</div></div>
+          </div></div>
         </div>
         <div class="pager" id="workPager"></div>
       </div>
@@ -554,6 +556,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         <button class="btn btn-danger btn-sm" onclick="clearCurrentFilterLib()" title="清空当前词库（或当前类目）的所有过滤词">清空本库</button>
         <button class="btn btn-outline btn-sm" onclick="exportWords('filter')">导出</button>
         <button class="btn btn-outline btn-sm" onclick="pickFilterImportFile()" title="从文件导入过滤词到当前类目">导入</button>
+        <button class="btn btn-outline btn-sm" onclick="openPresetPacks()" title="一键导入电商常用过滤词包">📦 推荐词包</button>
         <span class="wt-count" id="filterSelCount"></span>
       </div>
       <input type="file" id="filterImportInput" multiple accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFilterImportFiles(this.files)">
@@ -605,21 +608,6 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
     </div>
   </div>
 
-  <!-- ===== 导入批次 ===== -->
-  <div id="tab-batches" class="tab-pane">
-    <div class="card fill">
-      <div class="card-title">导入批次管理 <span id="batchCount" style="font-size:12px;color:#aaa;font-weight:400"></span></div>
-      <div style="font-size:12px;color:#888;margin-bottom:12px">每次导入CSV会生成一个批次记录。删除批次会同时删除该批次仍在暂存表中的关键词（已入库的不受影响）。</div>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>批次ID</th><th>文件名</th><th>格式</th><th>行数</th><th>暂存剩余</th><th>导入时间</th><th>操作</th></tr></thead>
-          <tbody id="batchBody"></tbody>
-        </table>
-        <div class="empty-state" id="batchEmpty"><div class="big">🗃️</div><div>暂无导入批次</div></div>
-      </div>
-    </div>
-  </div>
-
   <!-- ===== 统计图表 ===== -->
   <div id="tab-charts" class="tab-pane">
     <div class="card fill" style="overflow-y:auto">
@@ -634,7 +622,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
   <div id="tab-effect" class="tab-pane">
     <div class="card fill" style="overflow-y:auto">
       <div class="card-title">效果数据回填 <span style="font-size:12px;color:#aaa;font-weight:400">导入直通车报表，按词匹配对比预估 vs 实际</span></div>
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
         <label class="btn btn-primary" style="cursor:pointer">📥 导入直通车报表
           <input type="file" id="effectFileInput" accept=".csv,.xlsx,.xls" style="display:none" onchange="handleEffectFiles(this.files)">
         </label>
@@ -642,13 +630,16 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         <button class="btn btn-outline btn-sm" onclick="toggleEffectMatched(this)" id="effMatchBtn">仅看已匹配</button>
         <button class="btn btn-danger btn-sm" onclick="clearEffect()">清空效果数据</button>
       </div>
+      <div style="font-size:12px;color:#999;margin-bottom:12px;padding:6px 10px;background:#f8f9fa;border-radius:6px;line-height:1.7">
+        💡 支持<b>直通车报表直接导入</b>：自动识别 关键词 / 展现量 / 点击量 / 花费 / CPC / 成交笔数 / 成交金额 / ROI / 点击率 / 收藏 / 加购 等常见列名，无需手动映射
+      </div>
       <div id="effectStats" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;font-size:12px;color:#888"></div>
       <div class="table-scroll">
         <table>
           <thead><tr>
             <th>关键词</th><th>匹配</th><th>预估搜索指数</th><th>预估出价</th>
             <th>实际展现</th><th>实际点击</th><th>点击率</th><th>实际花费</th><th>CPC</th>
-            <th>成交笔数</th><th>成交金额</th><th>ROI</th>
+            <th>收藏</th><th>加购</th><th>成交笔数</th><th>成交金额</th><th>ROI</th>
           </tr></thead>
           <tbody id="effectBody"></tbody>
         </table>
@@ -660,15 +651,39 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
 
   <!-- ===== 备份与恢复 ===== -->
   <div id="tab-backup" class="tab-pane">
-    <div class="card" style="max-width:560px">
+    <div class="card" style="max-width:560px" id="autoBackupCard">
       <div class="card-title">备份与恢复</div>
       <div style="font-size:13px;color:#666;line-height:1.8;margin-bottom:16px">
-        备份会保存当前所有数据（关键词、过滤词库、设置）为单个 .db 文件。<br>
+        软件每天首次启动时自动备份一次关键词库，超过保留天数的旧备份会自动清理（<b>设为 0 表示永久保留</b>）。<br>
         恢复会用备份文件替换当前数据，<b style="color:#ff4d4f">恢复前会自动留一份当前库的副本</b>，失败可回滚。
       </div>
-      <div id="backupBtns" style="display:flex;gap:12px">
-        <button class="btn btn-primary" onclick="backupDB()" style="flex:1">📦 一键备份</button>
-        <button class="btn btn-outline" onclick="restoreDB()" style="flex:1">♻️ 从备份恢复</button>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:#666">
+        <label for="backupRetentionInput">保留天数：</label>
+        <input type="number" id="backupRetentionInput" min="0" max="3650" value="7"
+               style="width:80px;padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+        <span style="color:#999;font-size:12px">天（0=永久保留）</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:#666;flex-wrap:wrap">
+        <label for="backupPathInput">备份路径：</label>
+        <input type="text" id="backupPathInput" placeholder="默认：数据目录/backups"
+               style="flex:1;min-width:200px;padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px;background:#fafafa" readonly>
+        <button class="btn btn-outline btn-sm" onclick="pickBackupFolder()">浏览…</button>
+        <button class="btn btn-outline btn-sm" onclick="resetBackupPath()">默认</button>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveBackupSettings()" style="flex:1;min-width:110px">💾 保存设置</button>
+        <button class="btn btn-outline" onclick="backupNow()" style="flex:1;min-width:110px">⚡ 立即备份</button>
+        <button class="btn btn-outline" onclick="restoreDB()" style="flex:1;min-width:110px">♻️ 恢复</button>
+        <button class="btn btn-outline" onclick="openBackupFolder()" style="flex:1;min-width:110px">📂 打开目录</button>
+      </div>
+      <div style="border-top:1px dashed #e8e8e8;padding-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <b style="font-size:13px;color:#333">已有备份</b>
+          <button class="btn btn-outline btn-sm" onclick="loadBackupList()">刷新</button>
+        </div>
+        <div id="backupList" style="max-height:260px;overflow-y:auto">
+          <div style="font-size:13px;color:#999;padding:8px 0">加载中…</div>
+        </div>
       </div>
     </div>
     <div class="card" style="max-width:560px" id="lanCard">
@@ -708,6 +723,32 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
     </div>
   </div>
 
+  <!-- ===== 回收站 ===== -->
+  <div id="tab-trash" class="tab-pane">
+    <div class="card fill">
+      <div class="card-title">🗑️ 回收站 <span id="trashCount" style="font-size:12px;color:#aaa;font-weight:400"></span></div>
+      <div style="font-size:12px;color:#888;margin-bottom:12px">删除的已入库关键词会移入回收站，可随时恢复到原词库。恢复时如原位置已存在相同关键词则跳过。</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <input id="trashSearch" placeholder="搜索关键词..." style="width:200px;padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px" oninput="debounceTrashSearch()">
+        <button class="btn btn-outline btn-sm" onclick="loadTrash(1)">刷新</button>
+        <button class="btn btn-primary btn-sm" onclick="restoreSelectedTrash()">恢复选中</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteSelectedTrash()">彻底删除选中</button>
+        <button class="btn btn-danger btn-sm" onclick="clearTrash()">清空回收站</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th style="width:30px"><input type="checkbox" onchange="toggleTrashAll(this)" style="accent-color:var(--primary)"></th>
+            <th>关键词</th><th>原词库</th><th>原类目</th><th>搜索指数</th><th>出价</th><th>删除时间</th><th>操作</th>
+          </tr></thead>
+          <tbody id="trashBody"></tbody>
+        </table>
+        <div class="empty-state" id="trashEmpty"><div class="big">🗑️</div><div>回收站是空的</div><div class="empty-sub">删除的关键词会出现在这里，可随时恢复</div></div>
+      </div>
+      <div id="trashPager" style="margin-top:10px"></div>
+    </div>
+  </div>
+
   <!-- ===== 表头管理 ===== -->
   <div id="tab-headers-mgr" class="tab-pane">
     <div class="card fill">
@@ -730,26 +771,22 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         <b style="color:#e67e22">删除数据列会清除该列所有数据并从前端隐藏</b>，但字段映射关系永久保留——重新导入同名列会自动映射到原字段；已隐藏列可在下方"已隐藏列"区恢复显示。核心系统字段（关键词/词库/类目/入库时间）不可删除。
       </div>
       <div id="mgrColList" style="overflow:auto;flex:1;min-height:0"></div>
-    </div>
-  </div>
-
-  <!-- ===== 表头模板（模板管理） ===== -->
-  <div id="tab-headers" class="tab-pane">
-    <div class="card fill">
-      <div class="card-title">导出表头模板管理 <span style="font-size:12px;color:#aaa;font-weight:400">导出/导入均按模板解析，下载时需先选择模板</span>
-        <button class="btn btn-primary btn-sm" onclick="newModel()">＋ 新建模板</button>
-      </div>
-      <div style="font-size:12px;color:#888;line-height:1.7;margin-bottom:12px">
-        模板定义了CSV的列名与列顺序。导出时按模板列名输出；导入时按模板列名识别对应字段。<br>
-        遇到模板中没有的列，导入时会提示添加自定义映射并自动在数据库创建对应字段。
-      </div>
-      <div class="model-layout">
-        <div class="model-list-panel">
-          <div style="font-size:12px;color:#888;padding:4px 0 8px">模板列表</div>
-          <div id="modelList"></div>
+      <!-- 导出表头模板管理（合并区域） -->
+      <div style="margin-top:20px;border-top:1px dashed #e8e8e8;padding-top:16px">
+        <div class="card-title">导出表头模板 <span style="font-size:12px;color:#aaa;font-weight:400">导出/导入均按模板解析，下载时需先选择模板</span>
+          <button class="btn btn-primary btn-sm" onclick="newModel()">＋ 新建模板</button>
         </div>
-        <div class="model-edit-panel" id="modelEditPanel">
-          <div class="empty-state" style="padding:40px"><div class="big">📋</div><div>选择左侧模板编辑，或点击右上角新建</div></div>
+        <div style="font-size:12px;color:#888;line-height:1.7;margin-bottom:12px">
+          模板定义了CSV的列名与列顺序。导出时按模板列名输出；导入时按模板列名识别对应字段。
+        </div>
+        <div class="model-layout">
+          <div class="model-list-panel">
+            <div style="font-size:12px;color:#888;padding:4px 0 8px">模板列表</div>
+            <div id="modelList"></div>
+          </div>
+          <div class="model-edit-panel" id="modelEditPanel">
+            <div class="empty-state" style="padding:40px"><div class="big">📋</div><div>选择左侧模板编辑，或点击右上角新建</div></div>
+          </div>
         </div>
       </div>
     </div>
@@ -858,6 +895,14 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         <div style="display:flex;justify-content:space-between;padding:2px 0">
           <span style="color:#999">问题反馈</span><b>zhen1hua@qq.com</b>
         </div>
+        <div style="display:flex;justify-content:space-between;border-top:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">更新地址</span>
+          <b style="cursor:pointer;color:var(--primary)" onclick="navigator.clipboard.writeText('https://wwapl.lanzout.com/b02z35suid');toast('链接已复制，去浏览器打开')" title="点击复制链接">https://wwapl.lanzout.com/b02z35suid</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:2px 0">
+          <span style="color:#999">下载密码</span>
+          <b style="cursor:pointer" onclick="navigator.clipboard.writeText('cv72');toast('密码已复制')" title="点击复制密码">cv72</b>
+        </div>
       </div>
       <div style="border-top:1px solid #eee;margin-top:14px;padding-top:10px">
         <div style="font-size:13px;font-weight:600;margin-bottom:8px">📋 更新日志</div>
@@ -951,24 +996,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
     </div>
   </div>
 </div>
-<!-- 库间对比弹窗 -->
-<div class="modal-mask" id="compareMask">
-  <div class="modal" style="width:700px">
-    <div class="modal-head">⚖️ 库间对比 <span class="close" onclick="closeCompareLibs()">✕</span></div>
-    <div class="modal-body" style="overflow-y:auto">
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
-        <select id="cmpLibA" style="flex:1;padding:6px;border:1px solid #ddd;border-radius:4px"></select>
-        <span style="color:#aaa">vs</span>
-        <select id="cmpLibB" style="flex:1;padding:6px;border:1px solid #ddd;border-radius:4px"></select>
-        <button class="btn btn-primary btn-sm" onclick="runCompareLibs()">对比</button>
-      </div>
-      <div id="cmpBody"><div style="color:#bbb;text-align:center;padding:20px">选择两个词库进行对比</div></div>
-    </div>
-    <div class="modal-foot">
-      <button class="btn btn-outline" onclick="closeCompareLibs()">关闭</button>
-    </div>
-  </div>
-</div>
+
 <!-- P7: 关键词右键菜单 -->
 <div class="ctx-menu" id="kwCtxMenu" style="display:none"></div>
 <div class="toast" id="toast"></div>
@@ -987,6 +1015,19 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
     <div class="modal-foot">
       <button class="btn btn-primary" onclick="confirmPromoteLib()">确认入库</button>
       <button class="btn btn-outline" onclick="cancelPromoteLib()">取消</button>
+    </div>
+  </div>
+</div>
+<!-- 推荐词包弹窗 -->
+<div class="modal-mask" id="presetPackMask">
+  <div class="modal" style="width:640px">
+    <div class="modal-head">📦 导入推荐词包 <span class="close" onclick="closePresetPacks()">✕</span></div>
+    <div class="modal-body" style="overflow-y:auto;max-height:70vh">
+      <div style="font-size:12px;color:#888;margin-bottom:12px">选择词包导入到当前词库（<b id="presetPackLibName" style="color:var(--primary)"></b>），将自动创建同名类目。重复词自动跳过。</div>
+      <div id="presetPackList" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closePresetPacks()">关闭</button>
     </div>
   </div>
 </div>
@@ -1123,7 +1164,7 @@ function switchTab(name) {
   $('tab-' + name).classList.add('active');
   // 目标标签在折叠分组内时自动展开
   const grp = $('dataMgrGroup');
-  if (grp && grp.style.display === 'none' && ['batches','effect','charts','backup','headers','headers-mgr'].includes(name)) {
+  if (grp && grp.style.display === 'none' && ['effect','charts','backup','trash','headers','headers-mgr'].includes(name)) {
     grp.style.display = '';
     const title = document.querySelector('.side-group-title[onclick*="dataMgrGroup"]');
     if (title) { const a = title.querySelector('.sg-arrow'); if (a) a.textContent = '▾'; }
@@ -1132,11 +1173,11 @@ function switchTab(name) {
   if (name === 'keywords') loadKeywords(1);
   if (name === 'filter') loadFilters();
   if (name === 'excluded') { refreshExKwFilters(); loadExcludedKw(1); }
-  if (name === 'batches') loadBatches();
   if (name === 'charts') loadCharts();
   if (name === 'effect') loadEffect(1);
-  if (name === 'headers') loadHeaders();
-  if (name === 'headers-mgr') loadHeaderMgr();
+  if (name === 'headers-mgr') { loadHeaderMgr(); loadHeaders(); }
+  if (name === 'backup') { loadBackupSettings(); loadBackupList(); }
+  if (name === 'trash') loadTrash(1);
 }
 // 侧栏分组折叠/展开（数据管理默认折叠，状态持久化）
 function toggleSideGroup(groupId, titleEl) {
@@ -2222,7 +2263,7 @@ async function loadStaging(page) {
   else {
     wEmpty.style.display = 'block';
     if (r.stats.total === 0) {
-      wEmpty.innerHTML = '<div class="big">📋</div><div>上传CSV文件开始筛选</div><div class="empty-sub">拖拽或点击上方上传区，导入淘宝导出的关键词CSV</div>';
+      wEmpty.innerHTML = '<div class="big">📋</div><div>上传CSV文件开始筛选</div><div class="empty-sub">拖拽或点击上方上传区，导入淘宝导出的关键词CSV</div><div style="display:flex;gap:16px;margin-top:24px;flex-wrap:wrap;justify-content:center;text-align:left"><div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">① 上传文件</div><div style="font-size:12px;color:#888;line-height:1.6">将直通车导出的 CSV/Excel/TXT 拖入上方上传区</div></div><div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">② 配过滤词库</div><div style="font-size:12px;color:#888;line-height:1.6">在左侧过滤词库中添加品牌词、疑问词等，自动排除无效词</div></div><div style="background:#f8f9fa;border:1px solid #e8e8e8;border-radius:10px;padding:14px 18px;min-width:180px"><div style="font-weight:700;color:var(--primary);margin-bottom:4px">③ 筛选入库</div><div style="font-size:12px;color:#888;line-height:1.6">用筛选条件或🧭向导筛选挑出优质词，入库管理导出</div></div></div>';
     } else {
       wEmpty.innerHTML = `<div class="big">🔍</div><div>当前筛选条件下无结果</div><div class="empty-sub">共 ${fmtNum(r.stats.total)} 条暂存词被筛选条件过滤</div><div class="empty-act"><button class="btn btn-outline btn-sm" onclick="resetWorkFilters()">重置筛选条件</button></div>`;
     }
@@ -3019,7 +3060,7 @@ async function deleteExKw() {
 /* ===== P6: 过滤词导入（.csv/.xlsx/.xls/.txt → 当前词库+类目） ===== */
 let fiPendingFiles = null, fiPreviewData = null;
 function pickFilterImportFile() {
-  if (!curFilterCat) { toast('请先在左侧选择要导入到的类目'); return; }
+  if (!curFilterCat) { toast('未选类目：将按文件中的"类目"列导入到当前词库（无类目列则归入自定义类目）'); }
   $('filterImportInput').value = '';
   $('filterImportInput').click();
 }
@@ -3049,7 +3090,7 @@ async function handleFilterImportFiles(files) {
   } catch (e) { toast('解析文件失败: ' + e.message); }
 }
 function showFilterImportWizard() {
-  $('fiTarget').textContent = `${curFilterLibrary} · ${curFilterCat}`;
+  $('fiTarget').textContent = curFilterCat ? `${curFilterLibrary} · ${CATS[curFilterCat] || curFilterCat}` : `${curFilterLibrary} · 按文件类目列自动分类`;
   $('fiFiles').innerHTML = fiPreviewData.files.map((f, i) => {
     if (!f.rowCount) return `<div style="padding:8px;border:1px solid #fdd;border-radius:6px;margin-bottom:6px;font-size:12px;color:#f66">📄 ${esc(f.filename)}：未解析到有效数据</div>`;
     if (f.singleCol) {
@@ -3147,7 +3188,7 @@ async function delKwLibrary(lib) {
   try {
     const r = await API('library:delete', { name: lib });
     kwLibraries = r.libraries;
-    if (curKwLibrary === lib) curKwLibrary = '通用库';
+    if (curKwLibrary === lib) { curKwLibrary = '通用库'; curKwCat = ''; }
     toast(`词库「${lib}」已删除`);
     refreshKwLibraries();
     if (curTab === 'keywords') loadKeywords(1);
@@ -3222,6 +3263,9 @@ async function confirmPromoteLib() {
     } catch (e) { /* 类目已存在等 */ }
   }
   $('promoteLibMask').classList.remove('show');
+  await doPromote(library, category, false, false);
+}
+async function doPromote(library, category, overwrite, force) {
   try {
     let r;
     if (promoteMode === 'filtered' || promoteMode === 'wizardFiltered') {
@@ -3229,14 +3273,47 @@ async function confirmPromoteLib() {
       Object.entries(workParams()).forEach(([k, v]) => { if (v !== '' && v != null && v !== undefined) fp[k] = v; });
       fp.excluded = '0'; fp.filtered = true;
       fp.library = library; fp.category = category;
+      if (overwrite) fp.overwrite = true;
+      if (force) fp.force = true;
       delete fp.sort; delete fp.dir; delete fp.page; delete fp.limit;
       r = await API('keywords:promote', fp);
     }
     else r = await API('staging:promoteIds', { ids: promoteIds, library, category });
+    // 重复检测确认
+    if (r.needConfirm && r.duplicates > 0) {
+      const choice = await showDupConfirm(r.duplicates, r.total);
+      if (choice === 'skip') { await doPromote(library, category, false, true); return; }
+      if (choice === 'overwrite') { await doPromote(library, category, true, true); return; }
+      return; // 取消
+    }
     toast(`入库「${library} · ${catDisplay(category)}」成功：新增 ${r.promoted} 条，跳过 ${r.skipped} 条已存在${r.transferred ? `，${r.transferred} 条被过滤词转移` : ''}`);
     loadStats(); loadStaging(workPage || 1);
     refreshKwLibraries();
   } catch (e) { toast('入库失败: ' + e.message); }
+}
+// 重复关键词确认弹窗：返回 'skip' | 'overwrite' | null(取消)
+function showDupConfirm(dupCount, total) {
+  return new Promise(resolve => {
+    const mask = document.createElement('div');
+    mask.className = 'modal-mask show';
+    mask.innerHTML = `<div class="modal" style="width:420px">
+      <div class="modal-head">⚠️ 发现重复关键词</div>
+      <div class="modal-body">
+        <div style="font-size:13px;color:#555;line-height:1.8">
+          本次入库共 <b>${total}</b> 条，其中 <b style="color:#faad14">${dupCount}</b> 条在目标词库中已存在。<br>请选择处理方式：
+        </div>
+      </div>
+      <div class="modal-foot" style="gap:8px">
+        <button class="btn btn-outline" id="dupCancelBtn">取消入库</button>
+        <button class="btn btn-outline" id="dupSkipBtn">跳过重复（保留已有）</button>
+        <button class="btn btn-primary" id="dupOverwriteBtn">覆盖更新</button>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+    mask.querySelector('#dupCancelBtn').onclick = () => { mask.remove(); resolve(null); };
+    mask.querySelector('#dupSkipBtn').onclick = () => { mask.remove(); resolve('skip'); };
+    mask.querySelector('#dupOverwriteBtn').onclick = () => { mask.remove(); resolve('overwrite'); };
+  });
 }
 
 // ===== 通用迁移弹窗（有勾选迁选中，无勾选整库/类目对倒，目标类目必填） =====
@@ -3584,40 +3661,6 @@ async function doDedupClean() {
   } catch (e) { toast('清理失败: ' + e.message); }
 }
 
-/* ===== 库间对比 ===== */
-function openCompareLibs() {
-  $('compareMask').classList.add('show');
-  $('cmpBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">选择两个词库进行对比</div>';
-  // 填充词库下拉
-  const opts = kwLibraries.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
-  $('cmpLibA').innerHTML = opts;
-  $('cmpLibB').innerHTML = opts;
-  if (kwLibraries.length > 1) $('cmpLibB').selectedIndex = 1;
-}
-function closeCompareLibs() { $('compareMask').classList.remove('show'); }
-async function runCompareLibs() {
-  const libA = $('cmpLibA').value, libB = $('cmpLibB').value;
-  if (!libA || !libB) { toast('请选择两个词库'); return; }
-  if (libA === libB) { toast('请选择两个不同的词库'); return; }
-  $('cmpBody').innerHTML = '<div style="color:#bbb;text-align:center;padding:20px">对比中…</div>';
-  try {
-    const r = await API('keywords:compareLibs', { libA, libB });
-    const block = (title, words, color) => words.length ? `
-      <div style="margin-bottom:14px">
-        <div style="font-weight:600;font-size:13px;color:${color};margin-bottom:6px">${title}（${words.length}${r.truncated ? '+' : ''}）</div>
-        <div style="max-height:150px;overflow-y:auto;border:1px solid #f0f0f0;border-radius:6px;padding:6px">
-          ${words.map(w => `<div style="font-size:12px;padding:2px 6px;border-bottom:1px solid #fafafa">${esc(w.keyword)}</div>`).join('')}
-        </div>
-      </div>` : '';
-    $('cmpBody').innerHTML =
-      `<div style="font-size:12px;color:#888;margin-bottom:10px">${esc(libA)}（${r.cntA}词） vs ${esc(libB)}（${r.cntB}词）${r.truncated ? ' · 仅显示前500条' : ''}</div>` +
-      block(`仅「${libA}」有`, r.onlyA, 'var(--primary)') +
-      block(`仅「${libB}」有`, r.onlyB, '#1890ff') +
-      block('两库共有', r.common, '#52c41a');
-  } catch (e) { $('cmpBody').innerHTML = '<div style="color:#f5222d;text-align:center;padding:20px">对比失败: ' + esc(e.message) + '</div>'; }
-}
-
-
 /* ===== 过滤词库（多库 + 类目统一管理）===== */
 const CATS = { info: '信息词', platform: '平台词', male: '男性词', kid: '儿童词', query: '疑问词', brand: '品牌词', custom: '自定义' };
 // 类目字段名→中文名映射（前端一律显示中文名）
@@ -3759,6 +3802,45 @@ async function delFilterWord(id) {
   loadStats(); loadFilters(); loadStaging();
 }
 
+/* ===== 推荐词包 ===== */
+const PRESET_PACKS = [
+  { id: 'query', name: '❓ 疑问词包', desc: '排除咨询类搜索意图，避免无效点击', cat: 'query',
+    words: ['怎么样','好不好','靠谱吗','是真的吗','怎么选','哪种好','求推荐','有没有','可以吗','行不行','值得买吗','靠谱不','好吗','怎么','如何','为什么','啥意思','什么牌子','哪个好','哪个牌子好','求大神','求助','请问','咨询','求解答','能不能','行吗','对不对','是不是','咋办','咋样','好不好用','好不好看','值不值','划不划算','合不合适','该不该','要不要','买什么','选哪个','推荐一下','谁买过','用过吗','用过没','买过吗','真的假的','正不正','好不好吃','好不好穿'] },
+  { id: 'extreme', name: '🚫 广告法极限词包', desc: '新广告法违禁词，避免违规风险', cat: 'brand',
+    words: ['最','第一','顶级','极品','绝无仅有','万能','百分百','国家级','世界级','最佳','最强','最便宜','最优惠','全网最低','销量第一','冠军','独一无二','史无前例','前无古人','绝对','永久','无敌','完美','极致','终极','首选','唯一','首个','独家','驰名','著名','顶尖','尖端','空前','领先','之王','之最','至尊','至臻','巅峰','王者','领袖','开创者','领导者','一流','绝佳','卓越','杰出','超凡','绝世','最先进','最权威','最高级','最舒适','最安全','最健康','最有效','最快速','最低价','最划算','最热门','最流行','最畅销','最火爆','最赚钱','最专业'] },
+  { id: 'platform', name: '🏪 竞品平台词包', desc: '排除其他电商平台名，避免跨平台流量', cat: 'platform',
+    words: ['拼多多','京东','天猫','抖音','快手','小红书','闲鱼','亚马逊','苏宁','唯品会','1688','淘宝客','微店','当当','网易严选','考拉','盒马','美团','饿了么','得物','转转','国美','1号店','蘑菇街','贝贝网','蜜芽','淘宝直播','抖音直播','快手直播','微信小程序','公众号','视频号','百家号','头条号','知乎','百度贴吧','微博','B站','哔哩哔哩'] },
+  { id: 'male', name: '👨 男性词包', desc: '排除男性相关搜索（适合女装/美妆等类目）', cat: 'male',
+    words: ['男','男士','男生','男款','男式','爷们','帅哥','先生','男装','男鞋','男包','男表','男孩','少年','大叔','男朋友','老公','父子','男士专用','男生同款','男童','男人','男生款'] },
+  { id: 'kid', name: '👶 儿童词包', desc: '排除儿童相关搜索（适合成人用品等类目）', cat: 'kid',
+    words: ['儿童','小孩','宝宝','婴儿','幼儿','少儿','童','娃','亲子','母婴','幼儿园','小学','儿童款','童装','童鞋','童车','玩具','早教','奶粉','尿不湿','奶瓶','儿童房','学生','寒假','暑假','儿童玩具','小孩衣服','婴儿车','宝宝装'] },
+  { id: 'irrelevant', name: '📦 无效流量词包', desc: '排除求资料/加盟/批发等非购买意图', cat: 'info',
+    words: ['免费','加盟','代理','批发','厂家','制作','图片','logo','素材','模板','教程','视频','下载','招聘','求职','二手','转让','出租','回收','维修','上门','人工','代做','代写','破解','激活码','序列号','官网','说明书','百科','百度','微信','优惠券','红包','返利','佣金','推广','赚钱','兼职','创业','投资','加盟费','招人','急招','高薪','日结','学生兼职','在家做','手机兼职'] },
+];
+function openPresetPacks() {
+  $('presetPackLibName').textContent = curFilterLibrary;
+  $('presetPackList').innerHTML = PRESET_PACKS.map(p => `
+    <div style="border:1px solid #e8e8e8;border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:12px">
+      <div style="flex:1">
+        <div style="font-weight:700;font-size:14px;margin-bottom:2px">${p.name} <span style="font-size:11px;color:#aaa;font-weight:400">${p.words.length} 词</span></div>
+        <div style="font-size:12px;color:#888">${p.desc}</div>
+        <div style="font-size:11px;color:#bbb;margin-top:4px;max-height:40px;overflow:hidden">${p.words.slice(0, 12).join('、')}…</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="importPresetPack('${p.id}')" style="flex-shrink:0">导入</button>
+    </div>`).join('');
+  $('presetPackMask').classList.add('show');
+}
+function closePresetPacks() { $('presetPackMask').classList.remove('show'); }
+async function importPresetPack(packId) {
+  const p = PRESET_PACKS.find(x => x.id === packId);
+  if (!p) return;
+  try {
+    const r = await API('filter:add', { words: p.words, category: p.cat, library: curFilterLibrary });
+    toast(`已导入【${p.name}】：新增 ${r.added} 条，重复 ${r.duplicates} 条跳过`);
+    loadStats(); loadFilters(); loadStaging();
+  } catch (e) { toast('导入失败: ' + e.message); }
+}
+
 
 /* ===== 词库多选删除 + 导出 ===== */
 function csvEsc(s) {
@@ -3790,10 +3872,10 @@ async function delSelectedWords(listKey) {
   loadStats(); loadFilters(); loadStaging();
 }
 async function exportWords() {
-  if (!curFilterCat) { toast('请先选择类目'); return; }
-  const r = await API('filter:exportAll', { library: curFilterLibrary, category: curFilterCat });
-  if (!r.rows.length) { toast('当前类目没有可导出的词'); return; }
-  const display = CATS[curFilterCat] || curFilterCat;
+  // 选了类目→导出当前类目；未选类目→导出整个词库
+  const r = await API('filter:exportAll', curFilterCat ? { library: curFilterLibrary, category: curFilterCat } : { library: curFilterLibrary });
+  if (!r.rows.length) { toast(curFilterCat ? '当前类目没有可导出的词' : '当前词库没有可导出的词'); return; }
+  const display = curFilterCat ? (CATS[curFilterCat] || curFilterCat) : '整库';
   const csv = '﻿类目,过滤词\n' + r.rows.map(w => csvEsc(CATS[w.category] || w.category) + ',' + csvEsc(w.word)).join('\n');
   const saved = await saveExportFile(csv, `${curFilterLibrary}_${display}导出_` + new Date().toISOString().slice(0, 10) + '.csv');
   if (saved.ok) toast(`已导出 ${r.rows.length} 条`);
@@ -4091,35 +4173,6 @@ function ctxNewCatMode() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
 }
 
-/* ===== 导入批次管理 ===== */
-let batchesCache = [];
-async function loadBatches() {
-  try {
-    const r = await API('batch:list');
-    batchesCache = r.rows;
-    $('batchCount').textContent = r.rows.length ? `共 ${r.rows.length} 个批次` : '';
-    $('batchBody').innerHTML = r.rows.map(b => `<tr>
-      <td>#${b.id}</td>
-      <td class="kw-cell">${esc(b.file_name)}</td>
-      <td>${b.file_format === 'A' ? 'A(推荐理由)' : b.file_format === 'B' ? 'B(来源)' : b.file_format === 'C' ? 'C(路径)' : b.file_format === 'CUSTOM' ? '自定义' : esc(b.file_format || '-')}</td>
-      <td>${b.total_rows}</td>
-      <td>${b.staging_count}</td>
-      <td style="color:#999;font-size:12px">${b.imported_at ? new Date(b.imported_at * 1000).toLocaleString('zh-CN', { hour12: false }) : '-'}</td>
-      <td><button class="btn btn-danger btn-sm" onclick="delBatch(${b.id})">删除批次</button></td>
-    </tr>`).join('');
-    $('batchEmpty').style.display = r.rows.length ? 'none' : 'block';
-  } catch (e) { toast('加载批次失败: ' + e.message); }
-}
-async function delBatch(id) {
-  const b = batchesCache.find(x => x.id === id);
-  const name = b ? b.file_name : '#' + id;
-  if (!await showConfirm(`确定删除批次【${name}】？该批次仍在暂存表中的关键词将一并删除。`, { danger: true, okText: '删除' })) return;
-  try {
-    await API('batch:delete', { id });
-    toast('批次已删除');
-    loadStats(); loadBatches(); loadStaging();
-  } catch (e) { toast('删除失败: ' + e.message); }
-}
 
 /* ===== 统计图表 ===== */
 async function loadCharts() {
@@ -4128,7 +4181,7 @@ async function loadCharts() {
   const hasData = data.compDist.some(d => d.c > 0) || data.searchDist.some(d => d.c > 0) || data.bidDist.some(d => d.c > 0) || (data.libDist && data.libDist.some(d => d.c > 0)) || (data.catDist && data.catDist.some(d => d.c > 0));
   if (!hasData) { $('chartsArea').innerHTML = '<div class="chart-empty">📦 暂无已入库关键词，先去工作台筛选入库吧</div>'; return; }
   const barChart = (title, items, color) => {
-    if (!items || !items.length) return '';
+    if (!items || !items.length || !items.some(i => i.c > 0)) return '';
     const max = Math.max(...items.map(i => i.c), 1);
     return `<div class="chart-block"><h3>${title}</h3>${items.map(i => `
       <div class="bar-row">
@@ -4137,12 +4190,27 @@ async function loadCharts() {
         <span class="bar-val">${fmtNum(i.c)}</span>
       </div>`).join('')}</div>`;
   };
+  // TOP榜渲染（效果数据）
+  const topChart = (title, items, vFmt, color) => {
+    if (!items || !items.length) return '';
+    const max = Math.max(...items.map(i => Math.abs(i.v)), 0.001);
+    return `<div class="chart-block"><h3>${title}</h3>${items.map((i, idx) => `
+      <div class="bar-row">
+        <span class="bar-label" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(i.name)}">${idx + 1}. ${esc(i.name)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${(Math.abs(i.v) / max * 100).toFixed(1)}%;background:${color}"></div></div>
+        <span class="bar-val">${vFmt(i)}</span>
+      </div>`).join('')}</div>`;
+  };
   $('chartsArea').innerHTML =
     barChart('词库词数对比', data.libDist, 'linear-gradient(90deg,#69b7ff,#1890ff)') +
     barChart('类目分布 (Top 20)', data.catDist, 'linear-gradient(90deg,#ffc53d,#fa8c16)') +
+    barChart('关键词长度分布', data.lenDist, 'linear-gradient(90deg,#5cdbd3,#13c2c2)') +
     barChart('竞争指数分布', data.compDist, 'linear-gradient(90deg,#ff7875,#f5222d)') +
     barChart('月搜索指数分布', data.searchDist, 'linear-gradient(90deg,#95de64,#52c41a)') +
-    barChart('市场出价分布', data.bidDist, 'linear-gradient(90deg,#b37feb,#722ed1)');
+    barChart('市场出价分布', data.bidDist, 'linear-gradient(90deg,#b37feb,#722ed1)') +
+    (data.roiTop && data.roiTop.length ? '<div style="margin-top:20px;border-top:1px dashed #e8e8e8;padding-top:16px"></div>' : '') +
+    topChart('🏆 ROI TOP 10（效果数据）', data.roiTop, i => i.roi.toFixed(2), 'linear-gradient(90deg,#95de64,#389e0d)') +
+    topChart('📊 展现量 TOP 10（效果数据）', data.impTop, i => fmtNum(i.v), 'linear-gradient(90deg,#69b7ff,#1890ff)');
 }
 
 /* ===== 效果数据回填 ===== */
@@ -4200,6 +4268,8 @@ async function loadEffect(page) {
       <td>${row.impressions ? (row.clicks / row.impressions * 100).toFixed(2) + '%' : '-'}</td>
       <td>¥${row.cost.toFixed(2)}</td>
       <td>${row.clicks ? '¥' + (row.cost / row.clicks).toFixed(2) : '-'}</td>
+      <td>${row.fav ? fmtNum(row.fav) : '-'}</td>
+      <td>${row.cart ? fmtNum(row.cart) : '-'}</td>
       <td>${fmtNum(row.orders)}</td>
       <td>¥${row.gmv.toFixed(2)}</td>
       <td style="font-weight:600;color:${row.roi >= 1 ? '#52c41a' : (row.roi > 0 ? '#ff4d4f' : '#bbb')}">${row.roi ? row.roi.toFixed(2) : '-'}</td>
@@ -4221,16 +4291,84 @@ async function clearEffect() {
   loadEffect(1);
 }
 
-/* ===== 备份与恢复 ===== */
-async function backupDB() {
-  if (!IS_ELECTRON) { toast('备份功能仅在桌面版可用'); return; }
+/* ===== 回收站 ===== */
+let trashPage = 1;
+const debounceTrashSearch = debounce(() => loadTrash(1), 400);
+async function loadTrash(page) {
+  trashPage = page || 1;
   try {
-    const r = await window.electronAPI.backupDB();
-    if (r.canceled) return;
-    if (r.ok) toast('备份成功：' + r.filePath);
-    else toast('备份失败: ' + (r.error || '未知错误'));
-  } catch (e) { toast('备份失败: ' + e.message); }
+    const params = { page: trashPage, limit: 50 };
+    const kw = $('trashSearch').value.trim();
+    if (kw) params.keyword = kw;
+    const r = await API('trash:list', params);
+    $('trashCount').textContent = r.total ? `共 ${fmtNum(r.total)} 条` : '';
+    $('trashBody').innerHTML = r.rows.map(row => `<tr>
+      <td><input type="checkbox" data-trash-id="${row.id}" style="accent-color:var(--primary)"></td>
+      <td class="kw-cell">${esc(row.keyword)}</td>
+      <td>${esc(row.library || '-')}</td>
+      <td>${esc(row.category || '-')}</td>
+      <td>${row.search_index ? fmtNum(row.search_index) : '-'}</td>
+      <td>${row.bid ? '¥' + row.bid : '-'}</td>
+      <td style="color:#999;font-size:12px">${row.deleted_at ? new Date(row.deleted_at * 1000).toLocaleString('zh-CN', { hour12: false }) : '-'}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="restoreTrashById(${row.id})">恢复</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteTrashById(${row.id})">删除</button>
+      </td>
+    </tr>`).join('');
+    $('trashEmpty').style.display = r.rows.length ? 'none' : 'block';
+    renderPager($('trashPager'), trashPage, r.total, r.pageSize, loadTrash, null);
+  } catch (e) { toast('加载回收站失败: ' + e.message); }
 }
+function toggleTrashAll(cb) {
+  document.querySelectorAll('#trashBody input[data-trash-id]').forEach(el => el.checked = cb.checked);
+}
+function getSelectedTrashIds() {
+  return [...document.querySelectorAll('#trashBody input[data-trash-id]:checked')].map(el => parseInt(el.dataset.trashId));
+}
+async function restoreTrashById(id) {
+  try {
+    const r = await API('trash:restore', { ids: [id] });
+    toast(r.restored ? `已恢复 ${r.restored} 条到原词库` : '原词库已存在相同关键词，跳过');
+    loadTrash(trashPage); loadStats(); loadKeywords(1);
+  } catch (e) { toast('恢复失败: ' + e.message); }
+}
+async function restoreSelectedTrash() {
+  const ids = getSelectedTrashIds();
+  if (!ids.length) { toast('请先勾选要恢复的关键词'); return; }
+  try {
+    const r = await API('trash:restore', { ids });
+    toast(`恢复 ${r.restored} 条${r.skipped ? `，跳过 ${r.skipped} 条（原位置已存在）` : ''}`);
+    loadTrash(trashPage); loadStats(); loadKeywords(1);
+  } catch (e) { toast('恢复失败: ' + e.message); }
+}
+async function deleteTrashById(id) {
+  if (!await showConfirm('彻底删除后无法恢复，确定删除？', { danger: true, okText: '删除' })) return;
+  try {
+    await API('trash:delete', { ids: [id] });
+    toast('已彻底删除');
+    loadTrash(trashPage);
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+async function deleteSelectedTrash() {
+  const ids = getSelectedTrashIds();
+  if (!ids.length) { toast('请先勾选要删除的项'); return; }
+  if (!await showConfirm(`彻底删除 ${ids.length} 条后无法恢复，确定？`, { danger: true, okText: '删除' })) return;
+  try {
+    await API('trash:delete', { ids });
+    toast('已彻底删除');
+    loadTrash(trashPage);
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+async function clearTrash() {
+  if (!await showConfirm('清空回收站后所有已删除关键词将无法恢复，确定？', { danger: true, okText: '清空' })) return;
+  try {
+    const r = await API('trash:clear');
+    toast(`已清空 ${r.deleted} 条`);
+    loadTrash(1);
+  } catch (e) { toast('清空失败: ' + e.message); }
+}
+
+/* ===== 备份与恢复 ===== */
 async function restoreDB() {
   if (!IS_ELECTRON) { toast('恢复功能仅在桌面版可用'); return; }
   if (!await showConfirm('恢复将用备份文件替换当前所有数据，确定继续？', { danger: true, okText: '恢复' })) return;
@@ -4241,6 +4379,106 @@ async function restoreDB() {
       toast('恢复成功，页面即将刷新…');
       setTimeout(() => location.reload(), 1200);
     } else { toast('恢复失败: ' + (r.error || '未知错误')); }
+  } catch (e) { toast('恢复失败: ' + e.message); }
+}
+// 打开备份目录（以备份路径设置为准）
+async function openBackupFolder() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  try {
+    const r = await window.electronAPI.openBackupFolder();
+    if (!r.ok) toast(r.error || '打开目录失败');
+  } catch (e) { toast('打开目录失败: ' + e.message); }
+}
+
+/* ===== 自动备份设置与管理 ===== */
+// 加载自动备份设置（保留天数、备份路径）
+async function loadBackupSettings() {
+  if (!IS_ELECTRON) return;
+  try {
+    const r1 = await API('settings:get', { key: 'backup_retention_days', def: '7' });
+    const days = parseInt(r1.value, 10);
+    if ($('backupRetentionInput')) $('backupRetentionInput').value = isNaN(days) ? 7 : days;
+    const r2 = await API('settings:get', { key: 'backup_path', def: '' });
+    if ($('backupPathInput')) $('backupPathInput').value = r2.value || '';
+  } catch {}
+}
+// 保存自动备份设置
+async function saveBackupSettings() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  const days = parseInt($('backupRetentionInput').value, 10);
+  if (isNaN(days) || days < 0) { toast('保留天数需为非负整数'); return; }
+  const path = $('backupPathInput').value.trim();
+  try {
+    await API('settings:set', { key: 'backup_retention_days', value: String(days) });
+    await API('settings:set', { key: 'backup_path', value: path });
+    toast('自动备份设置已保存');
+    loadBackupList(); // 路径可能变了，刷新列表
+  } catch (e) { toast('保存失败: ' + e.message); }
+}
+// 浏览选择备份文件夹
+async function pickBackupFolder() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  try {
+    const r = await window.electronAPI.pickFolder();
+    if (r.ok) { $('backupPathInput').value = r.path; }
+  } catch (e) { toast('选择文件夹失败: ' + e.message); }
+}
+// 恢复默认备份路径（数据目录/backups）
+function resetBackupPath() {
+  if ($('backupPathInput')) $('backupPathInput').value = '';
+  toast('已恢复默认路径，点击「保存设置」生效');
+}
+// 立即备份
+async function backupNow() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  try {
+    const r = await API('backup:now', {});
+    if (r.ok) {
+      toast('备份成功：' + r.name);
+      loadBackupList();
+    }
+  } catch (e) { toast('备份失败: ' + e.message); }
+}
+// 加载备份列表
+async function loadBackupList() {
+  if (!IS_ELECTRON) return;
+  const box = $('backupList'); if (!box) return;
+  try {
+    const r = await API('backup:list', {});
+    const files = r.files || [];
+    if (!files.length) {
+      box.innerHTML = '<div style="font-size:13px;color:#999;padding:8px 0">暂无备份</div>';
+      return;
+    }
+    const fmtSize = s => s >= 1048576 ? (s / 1048576).toFixed(1) + ' MB' : (s / 1024).toFixed(0) + ' KB';
+    box.innerHTML = files.map(f =>
+      `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f0f0f0;font-size:13px">
+        <span style="flex:1;color:#333" title="${f.name}">${f.date}</span>
+        <span style="color:#999;min-width:70px;text-align:right">${fmtSize(f.size)}</span>
+        <button class="btn btn-outline btn-sm" onclick="restoreAutoBackup('${f.name}')">恢复</button>
+        <button class="btn btn-outline btn-sm" style="color:#ff4d4f" onclick="deleteBackup('${f.name}')">删除</button>
+      </div>`
+    ).join('');
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:13px;color:#ff4d4f;padding:8px 0">加载失败: ' + e.message + '</div>';
+  }
+}
+// 删除指定备份
+async function deleteBackup(name) {
+  if (!await showConfirm(`确定删除备份 ${name}？此操作不可撤销。`, { danger: true, okText: '删除' })) return;
+  try {
+    await API('backup:delete', { name });
+    toast('已删除：' + name);
+    loadBackupList();
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+// 从自动备份恢复
+async function restoreAutoBackup(name) {
+  if (!await showConfirm(`将用备份 ${name} 替换当前所有数据，恢复前会自动留一份当前库的副本。确定继续？`, { danger: true, okText: '恢复' })) return;
+  try {
+    await API('backup:restore', { name });
+    toast('恢复成功，页面即将刷新…');
+    setTimeout(() => location.reload(), 1200);
   } catch (e) { toast('恢复失败: ' + e.message); }
 }
 
@@ -4261,7 +4499,7 @@ async function toggleLan() {
       if (r.ok) { updateLanUI(r); toast('局域网共享已开启'); }
       else toast('开启失败: ' + (r.error || '未知错误'));
     }
-  } catch (e) { toast('操作失败: ' + e.message); }
+  } catch (e) { toast('操作失败: ' + (e?.message || e || '未知错误')); }
 }
 function validateLanPort(v) {
   const n = parseInt(v, 10);
@@ -4283,7 +4521,7 @@ async function onLanPortChange() {
     } else {
       toast('端口已保存为 ' + port + '，开启共享时生效');
     }
-  } catch (e) { toast('端口保存失败: ' + e.message); }
+  } catch (e) { toast('端口保存失败: ' + (e?.message || e || '未知错误')); }
 }
 // 启动时自动开启共享开关
 async function onLanAutoStartChange() {
@@ -4338,7 +4576,7 @@ function updateLanUI(st) {
 function initEnvMode() {
   if (IS_ELECTRON) {
     $('lanControls').style.display = 'block';
-    $('backupBtns').style.display = 'flex';
+    $('autoBackupCard').style.display = '';
     // 加载用户保存的端口配置
     window.electronAPI.invoke('settings:get', { key: 'lan_port', def: '3456' }).then(r => {
       const port = parseInt(r.value, 10);
@@ -4356,15 +4594,39 @@ function initEnvMode() {
   } else {
     $('lanControls').style.display = 'none';
     $('lanBrowserNote').style.display = 'block';
-    $('backupBtns').style.display = 'none';
+    $('autoBackupCard').style.display = 'none';
   }
   loadAppInfo(); // 加载软件名称/版本号（关于信息）
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '小马过河关键词管理器', version: '1.2.0' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.0' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
+  {
+    version: '1.4.0',
+    date: '2026-10-30',
+    changes: [
+      '新增推荐词包：过滤词库一键导入电商常用词包（疑问词/极限词/竞品平台/男性词/儿童词/无效流量）',
+      '新增关键词回收站：删除的已入库关键词移入回收站，可随时恢复到原词库',
+      '新增入库重复检测：入库时发现目标词库已有相同关键词，可选择跳过或覆盖更新',
+      '新增关键词长度分布图和效果数据TOP榜（ROI TOP10 / 展现量 TOP10）',
+      '效果数据回填支持更多直通车报表字段：点击率/收藏/加购，列名自动识别更准确',
+      '过滤词库支持整库导出/导入：未选类目时导出整库，导入时按文件类目列自动分类',
+      '工作台空状态新增3步快速上手引导',
+      '字段与模板合并：表头管理和导出表头模板整合为一个页面',
+      '精简界面：移除库间对比和导入批次功能，数据管理更清爽',
+    ]
+  },
+  {
+    version: '1.3.0',
+    date: '2026-10-29',
+    changes: [
+      '新增自动备份管理：每天首次启动自动备份一次，保留天数可自定义（默认7天，设为0永久保留）',
+      '新增自定义备份路径：可将自动备份保存到任意文件夹（如网盘同步目录）',
+      '备份与恢复功能整合：备份列表支持查看/恢复/删除，新增「打开目录」快速定位备份文件夹',
+    ]
+  },
   {
     version: '1.2.0',
     date: '2026-10-28',
@@ -4400,7 +4662,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.2.0' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.0' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;

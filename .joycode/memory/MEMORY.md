@@ -19,3 +19,9 @@
 - [托盘常驻+开机自启+局域网自动开启](project_tray_autostart_lan.md) — 关闭/最小化均隐藏到系统托盘、退出仅托盘右键、开机自启、局域网默认自动开启的设计决策
 
 - [版本迭代与更新日志规则](feedback_version_iteration.md) — 版本号按更新大小自动迭代（小更新迭代小版本、大更新迭代大版本），更新日志写在软件内关于弹窗，不追溯历史记录
+
+- [Tauri迁移进展](project_tauri_migration.md) — Electron→Tauri迁移的编译验证结果、Mutex重入死锁修复记录、release构建产物规格、v1.4.0构建状态
+
+- [Rust Mutex不可重入死锁](feedback_mutex_deadlock.md) — Db结构体的conn Mutex不可重入，持有锁时调用get_setting等也需要锁的方法会导致死锁，应用启动时挂起无响应
+
+- [v1.3.0后计划改进项](project_planned_improvements.md) — 2026-10-30讨论确认的7条待完善功能，从使用者（直通车运营）角度提出，等后续版本实现

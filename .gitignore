@@ -9,3 +9,6 @@ dist_data_backup/
 *.log
 _diff_*.txt
 scripts/tmp_query.js
+scripts/tmp-*.js
+tauri-app/src-tauri/target/
+tauri-app/src-tauri/check_errors.txt
