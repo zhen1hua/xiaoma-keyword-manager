@@ -6,9 +6,9 @@
 
 ## 界面预览
 
-**筛选工作台** — 关键词导入、筛选条件配置与三步引导式筛选：
+**筛选工作台**（桌面版实机截图）— 关键词导入、筛选条件配置与三步引导式筛选：
 
-![筛选工作台](screenshots/01-filter-workbench.png)
+![筛选工作台](screenshots/01-main-window.png)
 
 **已入库关键词** — 多词库管理、批量操作与导出：
 
@@ -18,7 +18,7 @@
 
 ![备份与局域网共享](screenshots/03-backup-and-lan.png)
 
-> 说明：截图展示的是前端页面在浏览器中的渲染效果（无真实数据）。桌面版本地运行时由 Tauri 注入 `electronAPI` 兼容层，功能与截图一致。
+> 说明：第一张是桌面版在本机运行的实机截图（空库首次启动状态）；后两张取自同一份前端页面在浏览器中的渲染结果，与桌面版共用同一套代码，功能一致。
 
 ## 主要功能
 
@@ -91,21 +91,32 @@ node scripts/e2e-test.js
 
 ## 已知限制
 
-### WebView2 150+ 环境下的窗口白屏
+### 部分环境下窗口白屏（Chromium 沙箱无法建立）
 
-在 WebView2 Runtime 151 上实测：程序能正常启动并完成数据库初始化，但窗口内容空白。
+**现象**：程序正常启动、托盘图标出现、数据库初始化完成（调试日志能看到 `[setup] Db::init 完成`），但窗口内容一片空白。
 
-根因位于依赖链上游，而非本项目代码：
+**根因**：宿主机的安全软件或系统策略拦截了 Chromium 的沙箱，渲染进程起不来，页面停在空白画布。同机 Electron 版（同样的 Chromium 内核）会直接报错：
 
-- `webview2-com` 的 `wait_with_pump` 使用 `GetMessage` / `DispatchMessage` 这套 **Win32 消息泵**，它只派发窗口消息，不派发 COM 回调。COM STA 无法重入，`CreateCoreWebView2Environment` / `CreateCoreWebView2Controller` 的完成回调便永远无法投递。
-- x64 上原本大多"碰巧可用"，因为 WebView2 会借用窗口消息投递 RPC；WebView2 150+ 改变了投递方式后，问题变为确定性复现。
-- 另需注意：不要在 `setup()` 中同步调用 `WebviewWindowBuilder::build()`。窗口创建消息需由主线程事件循环处理，而 `setup()` 正阻塞主线程，此时拿到的 HWND 无效（WebView2 报 `0x80070578`）。
+```
+FATAL: GPU process isn't usable. Goodbye.
+```
 
-跟踪与规避：
+**实测结论**：只加 `--disable-gpu-sandbox` **仍然白屏**，说明问题不在 GPU 沙箱这一项，而是整体沙箱建立失败；必须整体关闭沙箱（`--no-sandbox`）才能正常渲染。
 
-- 上游 issue：[wry #1665](https://github.com/tauri-apps/wry/issues/1665)、[#1666](https://github.com/tauri-apps/wry/issues/1666)；修复方向是改用 `CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS | COWAIT_DISPATCH_WINDOW_MESSAGES)`。
-- 规避方式：使用 WebView2 Runtime 150 以下版本，或等待 wry 合并修复后升级依赖。
-- 本项目未内置 wry 补丁副本，以避免增加后续升级的维护成本。
+**规避**：建窗时传入 `--no-sandbox`。注意 `additional_browser_args` 会整体覆盖 wry 的默认值，需手动补回 `--disable-features`：
+
+```rust
+WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+    .title("小马过河关键词管理器")
+    .inner_size(1280.0, 860.0)
+    .visible(true)
+    .additional_browser_args(
+        "--no-sandbox \
+         --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+    )
+```
+
+**安全影响**：`--no-sandbox` 会关闭 Chromium 的进程级沙箱。本应用只渲染随包分发的本地页面（`tauri://` 协议，且 `on_navigation` 拦截一切外部跳转），不加载远程内容，风险可控；但如果你的环境没有这类拦截问题，建议删掉这一行，恢复默认沙箱。
 
 ### 其他
 
