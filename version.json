@@ -1,7 +1,7 @@
 {
-  "version": "1.4.1",
-  "download_url": "https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.1/xiaoma-keyword-manager_v1.4.1_windows-x64.exe",
-  "page_url": "https://github.com/zhen1hua/xiaoma-keyword-manager/releases/tag/v1.4.1",
-  "notes": "内置更新检查；修复部分环境下的窗口白屏；首个开源版本（MIT）",
+  "version": "1.4.2",
+  "download_url": "https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.2/xiaoma-keyword-manager_v1.4.2_windows-x64.exe",
+  "page_url": "https://github.com/zhen1hua/xiaoma-keyword-manager/releases/tag/v1.4.2",
+  "notes": "更新地址改为 GitHub 并支持自定义更新源；移除网盘地址与下载密码",
   "published_at": "2026-12-08"
 }
