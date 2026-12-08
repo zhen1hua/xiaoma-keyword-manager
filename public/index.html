@@ -229,6 +229,11 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
 .toast.warn { background:#fa8c16; }
 .toast.error { background:#ff4d4f; }
 @keyframes fadeIn { from{opacity:0;transform:translateX(-50%) translateY(-10px);} to{opacity:1;transform:translateX(-50%) translateY(0);} }
+@keyframes xmSpin { to { transform: rotate(360deg); } }
+/* 安装更新时的全屏遮罩 */
+#restartMask { display:none; position:fixed; inset:0; background:rgba(255,255,255,.97); z-index:99999; }
+#restartMask.show { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; }
+#restartMask .spin { width:34px; height:34px; border:3px solid #eee; border-top-color:var(--primary); border-radius:50%; animation:xmSpin .8s linear infinite; }
 /* 词库列表 */
 .word-list { flex:1; min-height:0; overflow-y:auto; border:1px solid #f0f0f0; border-radius:8px; }
 .word-item { display:flex; align-items:center; justify-content:space-between; padding:6px 12px; border-bottom:1px solid #f5f5f5; font-size:13px; }
@@ -874,14 +879,14 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       <div style="text-align:center;margin-bottom:18px">
         <div style="font-size:40px;margin-bottom:8px">🗂️</div>
         <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">小马过河关键词管理器</div>
-        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.3</span></div>
+        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.4</span></div>
       </div>
       <div style="font-size:13px;color:#555;line-height:2.2">
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">软件名称</span><b id="aboutName">小马过河关键词管理器</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.3</b>
+          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.4</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">最新版本</span><b id="aboutUpdateState" style="font-weight:600;color:#999;cursor:pointer" title="点击检查更新">未检查</b>
@@ -924,11 +929,18 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       </div>
     </div>
     <div class="modal-foot">
-      <button class="btn btn-primary" id="aboutDlBtn" style="display:none" onclick="downloadUpdatePkg()">下载更新包</button>
+      <button class="btn btn-primary" id="aboutInstallBtn" style="display:none" onclick="installUpdatePkg()">立即安装</button>
+      <button class="btn btn-outline" id="aboutDlBtn" style="display:none" onclick="downloadUpdatePkg()">下载更新包</button>
       <button class="btn btn-outline" onclick="manualCheckUpdate()" id="aboutCheckBtn">检查更新</button>
       <button class="btn btn-outline" onclick="hideAbout()">关闭</button>
     </div>
   </div>
+</div>
+<!-- 安装更新时的全屏遮罩（替换 exe 后进程退出，重启很快） -->
+<div id="restartMask">
+  <div class="spin"></div>
+  <div style="font-size:14px;color:#555">正在替换程序并重启…</div>
+  <div style="font-size:12px;color:#aaa">关键词数据保存在 data/ 目录，不会丢失</div>
 </div>
 <!-- 通用输入弹窗（替代 Electron 中被禁用的 prompt） -->
 <div class="modal-mask" id="inputDialogMask">
@@ -4618,9 +4630,18 @@ function initEnvMode() {
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.3' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.4' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
+  {
+    version: '1.4.4',
+    date: '2026-12-08',
+    changes: [
+      '下载完成的更新包可直接「立即安装」：程序自动备份旧版、替换 exe 并重启，无需手动找文件',
+      '替换失败会自动回滚到原程序，不会出现"程序没了"的情况；新版本启动时清理更新残留',
+      '安装前有二次确认，明确提示数据保存在 data/ 目录不受影响',
+    ]
+  },
   {
     version: '1.4.3',
     date: '2026-12-08',
@@ -4707,7 +4728,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.3' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.4' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;
@@ -4987,7 +5008,11 @@ function renderUpdateDl() {
 
   const bar = $('aboutDlBar'), barIn = $('aboutDlBarIn'), st = $('aboutDlState');
   const btn = $('aboutDlBtn'), openBtn = $('aboutDlOpenBtn');
+  const installBtn = $('aboutInstallBtn'), checkBtn = $('aboutCheckBtn');
   const total = updateDl.total || updateState.size || 0;
+  // 默认：无「立即安装」、显示「检查更新」（下载完成后会被改写）
+  if (installBtn) installBtn.style.display = 'none';
+  if (checkBtn) checkBtn.style.display = '';
 
   if (updateDl.phase === 'downloading') {
     const pct = total > 0 ? Math.min(100, Math.round((updateDl.received / total) * 100)) : 0;
@@ -5024,6 +5049,9 @@ function renderUpdateDl() {
     }
     if (btn) { btn.style.display = ''; btn.textContent = '打开文件夹'; }
     if (openBtn) { openBtn.style.display = ''; openBtn.onclick = () => openUpdateFolderSafe(donePkg.filename); }
+    // 已下载 → 主按钮变成「立即安装」（弹窗底部放不下 4 个按钮，暂藏检查更新）
+    if (installBtn) installBtn.style.display = '';
+    if (checkBtn) checkBtn.style.display = 'none';
     return;
   }
 
@@ -5109,6 +5137,29 @@ async function downloadUpdatePkg() {
     updateDl.phase = 'error';
     updateDl.message = (e && e.message) || String(e) || '下载失败';
     renderUpdateDl();
+  }
+}
+
+/* 立即安装：替换 exe 后自动重启（数据在 data/ 内，不动） */
+async function installUpdatePkg() {
+  const pkg = loadUpdatePkg();
+  if (!pkg || !pkg.path) { toast('请先下载更新包'); return; }
+  if (!IS_ELECTRON || !window.electronAPI.installUpdate) {
+    toast('当前模式不支持自动安装，请手动替换程序文件');
+    return;
+  }
+  const ok = await showConfirm(
+    `将关闭当前程序，用新版本替换后自动重启。\n\n更新包：${pkg.path}\n\n关键词数据保存在 data/ 目录，不会被覆盖或删除。\n如果程序装在受保护目录（如 Program Files），自动替换可能失败，此时请手动替换 exe。`,
+    { title: '立即安装更新', okText: '安装并重启' }
+  );
+  if (!ok) return;
+  $('restartMask').classList.add('show');
+  try {
+    await window.electronAPI.installUpdate(pkg.filename);
+    // 后端 1.2 秒后退出并由替换器拉起新版本，遮罩保持到进程消失
+  } catch (e) {
+    $('restartMask').classList.remove('show');
+    toast('安装失败：' + ((e && e.message) || e));
   }
 }
 

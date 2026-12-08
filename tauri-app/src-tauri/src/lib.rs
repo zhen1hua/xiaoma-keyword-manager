@@ -54,7 +54,8 @@ const ELECTRON_API_SHIM: &str = r#"(function() {
       p = p || {};
       return call('download_update', { url: p.url, filename: p.filename || null, expectedSize: p.expectedSize || null });
     },
-    openUpdateFolder: function(filename) { return call('open_update_folder', { filename: filename || null }); }
+    openUpdateFolder: function(filename) { return call('open_update_folder', { filename: filename || null }); },
+    installUpdate: function(filename) { return call('install_update', { filename: filename || null }); }
   };
 })();
 "#;
@@ -116,6 +117,8 @@ pub fn run() {
             eprintln!("[setup] 开始数据库初始化...");
             let t0 = std::time::Instant::now();
             let data_dir = get_data_dir();
+            // 清理上次"立即安装"可能留下的 exe.old / exe.new 与半截下载包
+            api::cleanup_update_leftovers(&data_dir);
             let is_packaged = !cfg!(debug_assertions);
             let db = Db::init(&data_dir, is_packaged).expect("数据库初始化失败");
             eprintln!("[setup] Db::init 完成, 耗时 {}ms", t0.elapsed().as_millis());
@@ -254,6 +257,7 @@ pub fn run() {
             api::open_backup_folder,
             api::download_update,
             api::open_update_folder,
+            api::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
