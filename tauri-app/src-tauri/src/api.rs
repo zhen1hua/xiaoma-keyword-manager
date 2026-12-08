@@ -4,11 +4,11 @@
 // 重要：所有 command 必须是 async —— Tauri 2 中同步 command 在主线程
 // 执行，会阻塞窗口消息循环导致"未响应/漏斗光标"。
 // ============================================================
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::db::Db;
@@ -235,4 +235,294 @@ pub async fn open_backup_folder(state: State<'_, AppState>) -> Result<Value, Str
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+// ============================================================
+// 更新包下载（只下载到 data/updates/，不安装、不覆盖程序）
+// 前端负责检测版本，本命令负责把 exe 落到本地并回报进度。
+// 下载走 PowerShell 的 System.Net.WebClient：.NET 会读取 Windows
+// 系统代理（WinINet 设置），与浏览器/WebView2 一致；curl.exe 不读
+// 系统代理，在需要代理的环境里必然失败，故仅作兜底。
+// ============================================================
+
+/// 把前端给的下载地址/文件名收敛成安全的本地文件名
+fn sanitize_update_name(filename: Option<&str>, url: &str) -> String {
+    let raw = match filename {
+        Some(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => url
+            .split('?')
+            .next()
+            .unwrap_or("")
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .to_string(),
+    };
+    // 只取最后一段，防止 ../ 穿越
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let mut safe: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '(' | ')') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    while safe.starts_with('.') {
+        safe.remove(0);
+    }
+    if safe.is_empty() {
+        safe = "update.exe".to_string();
+    }
+    if !safe.to_ascii_lowercase().ends_with(".exe") {
+        safe.push_str(".exe");
+    }
+    safe
+}
+
+fn emit_dl(app: &AppHandle, payload: Value) {
+    let _ = app.emit("update-dl", payload);
+}
+
+/// 创建无窗口（不闪黑框）的命令
+fn hidden_cmd(program: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// 跑下载子进程：轮询目标文件大小上报进度，带 15 分钟总超时
+fn run_downloader(
+    app: &AppHandle,
+    mut cmd: std::process::Command,
+    part: &Path,
+    total: u64,
+    err_file: &Path,
+) -> Result<(), String> {
+    let stderr = std::fs::File::create(err_file).map_err(|e| format!("创建日志失败: {}", e))?;
+    cmd.stderr(std::process::Stdio::from(stderr))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null());
+    let mut child = cmd.spawn().map_err(|e| format!("启动下载进程失败: {}", e))?;
+    let start = std::time::Instant::now();
+    let limit = std::time::Duration::from_secs(900);
+    let mut last = u64::MAX;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if status.success() {
+                    return Ok(());
+                }
+                let detail = std::fs::read_to_string(err_file).unwrap_or_default();
+                let detail = detail.trim();
+                return Err(if detail.is_empty() {
+                    format!("下载进程退出码 {:?}", status.code())
+                } else {
+                    detail.lines().next().unwrap_or(detail).trim().to_string()
+                });
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let _ = child.kill();
+                return Err(format!("等待下载进程失败: {}", e));
+            }
+        }
+        if start.elapsed() > limit {
+            let _ = child.kill();
+            return Err("下载超时（15 分钟），请检查网络后重试".to_string());
+        }
+        if let Ok(meta) = std::fs::metadata(part) {
+            let n = meta.len();
+            if n != last {
+                last = n;
+                emit_dl(app, json!({ "phase": "progress", "received": n, "total": total }));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
+/// 主策略：PowerShell + .NET WebClient（跟随系统代理）
+fn download_via_powershell(
+    app: &AppHandle,
+    url: &str,
+    dest: &Path,
+    err_file: &Path,
+    total: u64,
+) -> Result<(), String> {
+    let q = |s: &str| s.replace('\'', "''");
+    let script = format!(
+        "$ErrorActionPreference='Stop'\n\
+         $ProgressPreference='SilentlyContinue'\n\
+         $wc=$null\n\
+         try {{\n\
+           $wc=New-Object System.Net.WebClient\n\
+           $wc.Headers.Add('User-Agent','XiaomaKeywordUpdater/1.0')\n\
+           $wc.DownloadFile('{url}','{dest}')\n\
+         }} catch {{\n\
+           [IO.File]::WriteAllText('{err}', $_.Exception.ToString())\n\
+           exit 1\n\
+         }} finally {{ if ($wc) {{ $wc.Dispose() }} }}\n\
+         exit 0",
+        url = q(url),
+        dest = q(&dest.to_string_lossy()),
+        err = q(&err_file.to_string_lossy()),
+    );
+    let mut cmd = hidden_cmd("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        &script,
+    ]);
+    run_downloader(app, cmd, dest, total, err_file).map_err(|e| format!("PowerShell: {}", e))
+}
+
+/// 兜底策略：系统自带 curl.exe（不读系统代理，仅在直连可用时成功）
+fn download_via_curl(url: &str, dest: &Path, err_file: &Path, app: &AppHandle, total: u64) -> Result<(), String> {
+    let mut cmd = hidden_cmd("curl.exe");
+    cmd.args([
+        "-L",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--connect-timeout",
+        "20",
+        "--max-time",
+        "840",
+        "-A",
+        "XiaomaKeywordUpdater/1.0",
+        "-o",
+    ])
+    .arg(dest)
+    .arg(url);
+    run_downloader(app, cmd, dest, total, err_file).map_err(|e| format!("curl: {}", e))
+}
+
+/// 下载更新包到 <数据目录>/updates/，只下载不安装。
+/// 立即返回 {started:true}，进度与结果通过 update-dl 事件推送：
+///   {phase:"start"|"progress"|"done"|"error", received, total, path, filename, message}
+#[tauri::command]
+pub async fn download_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+    filename: Option<String>,
+    expected_size: Option<u64>,
+) -> Result<Value, String> {
+    let url = url.trim().to_string();
+    if !url.starts_with("https://") {
+        return Err("更新地址必须以 https:// 开头".to_string());
+    }
+    let total = expected_size.unwrap_or(0);
+    let dir = state.data_dir.join("updates");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建更新目录失败: {}", e))?;
+    let name = sanitize_update_name(filename.as_deref(), &url);
+    let final_path = dir.join(&name);
+    let part = dir.join(format!("{}.part", name));
+    let err_file = dir.join(format!("{}.log", name));
+
+    // 已经下过且大小对得上 → 直接复用，不重复耗流量
+    if let Ok(meta) = std::fs::metadata(&final_path) {
+        if total > 0 && meta.len() == total {
+            return Ok(json!({
+                "ok": true, "started": false, "cached": true,
+                "path": final_path.to_string_lossy(), "size": meta.len(),
+                "dir": dir.to_string_lossy(), "filename": name,
+            }));
+        }
+    }
+    let _ = std::fs::remove_file(&part);
+    let _ = std::fs::remove_file(&final_path);
+    let dir_str = dir.to_string_lossy().to_string();
+
+    emit_dl(
+        &app,
+        json!({ "phase": "start", "received": 0, "total": total,
+                "dir": dir_str, "filename": name }),
+    );
+
+    let app2 = app.clone();
+    let dir_for_thread = dir_str.clone();
+    let (url2, part2, err2, final2, name2) =
+        (url.clone(), part.clone(), err_file.clone(), final_path.clone(), name.clone());
+    std::thread::spawn(move || {
+        let attempt = download_via_powershell(&app2, &url2, &part2, &err2, total)
+            .or_else(|e1| download_via_curl(&url2, &part2, &err2, &app2, total).map_err(|e2| format!("{}；{}", e1, e2)));
+        match attempt {
+            Ok(()) => {
+                let got = std::fs::metadata(&part2).map(|m| m.len()).unwrap_or(0);
+                if got == 0 {
+                    let _ = std::fs::remove_file(&part2);
+                    emit_dl(&app2, json!({ "phase": "error", "message": "下载到的文件为空，请稍后重试" }));
+                    return;
+                }
+                if total > 0 && got != total {
+                    let _ = std::fs::remove_file(&part2);
+                    emit_dl(&app2, json!({
+                        "phase": "error",
+                        "message": format!("文件不完整（应为 {} 字节，实收 {} 字节），可能被网络或代理中断，请重试", total, got),
+                    }));
+                    return;
+                }
+                let _ = std::fs::remove_file(&final2);
+                if let Err(e) = std::fs::rename(&part2, &final2) {
+                    let _ = std::fs::remove_file(&part2);
+                    emit_dl(&app2, json!({ "phase": "error", "message": format!("保存失败: {}", e) }));
+                    return;
+                }
+                let _ = std::fs::remove_file(&err2);
+                emit_dl(&app2, json!({
+                    "phase": "done", "received": got, "total": got,
+                    "path": final2.to_string_lossy(), "filename": name2, "dir": dir_for_thread,
+                }));
+            }
+            Err(msg) => {
+                let _ = std::fs::remove_file(&part2);
+                emit_dl(&app2, json!({ "phase": "error", "message": msg }));
+            }
+        }
+    });
+
+    Ok(json!({
+        "ok": true, "started": true, "cached": false,
+        "dir": dir_str, "filename": name,
+    }))
+}
+
+/// 打开更新包所在目录（data/updates）。
+/// 用 explorer <目录> 而不是 /select,<文件>：后者在 Win11 的多标签资源管理器里
+/// 经常被解析成"新开标签后又回落"，实测无窗口出现，可靠性差。
+#[tauri::command]
+pub async fn open_update_folder(
+    state: State<'_, AppState>,
+    filename: Option<String>,
+) -> Result<Value, String> {
+    let _ = filename; // 仅用于前端定位，这里只打开目录
+    let dir = state.data_dir.join("updates");
+    if !dir.exists() {
+        let _ = std::fs::create_dir_all(&dir);
+    }
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "xdg-open";
+
+    // 与 open_backup_folder 一致：普通 spawn，explorer 自己负责前台
+    std::process::Command::new(program)
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| format!("打开目录失败: {}", e))?;
+    Ok(json!({ "ok": true, "dir": dir.to_string_lossy() }))
 }

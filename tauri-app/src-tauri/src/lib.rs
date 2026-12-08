@@ -49,7 +49,12 @@ const ELECTRON_API_SHIM: &str = r#"(function() {
     setAutoLaunch: function(enable) { return call('set_auto_launch', { enable: enable }); },
     getAutoLaunch: function() { return call('get_auto_launch'); },
     pickFolder: function() { return call('pick_folder'); },
-    openBackupFolder: function() { return call('open_backup_folder'); }
+    openBackupFolder: function() { return call('open_backup_folder'); },
+    downloadUpdate: function(p) {
+      p = p || {};
+      return call('download_update', { url: p.url, filename: p.filename || null, expectedSize: p.expectedSize || null });
+    },
+    openUpdateFolder: function(filename) { return call('open_update_folder', { filename: filename || null }); }
   };
 })();
 "#;
@@ -247,6 +252,8 @@ pub fn run() {
             api::app_info,
             api::pick_folder,
             api::open_backup_folder,
+            api::download_update,
+            api::open_update_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

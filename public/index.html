@@ -874,14 +874,14 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       <div style="text-align:center;margin-bottom:18px">
         <div style="font-size:40px;margin-bottom:8px">🗂️</div>
         <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">小马过河关键词管理器</div>
-        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.2</span></div>
+        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.3</span></div>
       </div>
       <div style="font-size:13px;color:#555;line-height:2.2">
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">软件名称</span><b id="aboutName">小马过河关键词管理器</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.2</b>
+          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.3</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">最新版本</span><b id="aboutUpdateState" style="font-weight:600;color:#999;cursor:pointer" title="点击检查更新">未检查</b>
@@ -905,6 +905,18 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
             <span id="aboutUpdateSrcBtn" style="cursor:pointer;color:#999;font-size:12px;flex:none" title="修改更新源">⚙</span>
           </span>
         </div>
+        <div id="aboutUpdateDlWrap" style="display:none;border-bottom:1px solid #f5f5f5;padding:6px 0">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="color:#999;flex:none">更新包</span>
+            <div style="flex:1;min-width:0">
+              <div id="aboutDlBar" style="display:none;height:5px;background:#f0f0f0;border-radius:3px;overflow:hidden;margin-bottom:5px">
+                <div id="aboutDlBarIn" style="height:100%;width:0;background:var(--primary);transition:width .25s"></div>
+              </div>
+              <div id="aboutDlState" style="font-size:12px;color:#999;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">未下载</div>
+            </div>
+            <span id="aboutDlOpenBtn" style="display:none;cursor:pointer;flex:none;font-size:13px" title="打开所在文件夹">📂</span>
+          </div>
+        </div>
       </div>
       <div style="border-top:1px solid #eee;margin-top:14px;padding-top:10px">
         <div style="font-size:13px;font-weight:600;margin-bottom:8px">📋 更新日志</div>
@@ -912,6 +924,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       </div>
     </div>
     <div class="modal-foot">
+      <button class="btn btn-primary" id="aboutDlBtn" style="display:none" onclick="downloadUpdatePkg()">下载更新包</button>
       <button class="btn btn-outline" onclick="manualCheckUpdate()" id="aboutCheckBtn">检查更新</button>
       <button class="btn btn-outline" onclick="hideAbout()">关闭</button>
     </div>
@@ -4601,13 +4614,22 @@ function initEnvMode() {
   }
   loadAppInfo(); // 加载软件名称/版本号（关于信息）
   // 启动后延迟静默检查更新：不阻塞首屏，网络不通时静默放弃
-  setTimeout(() => checkUpdate({ silent: true }), 3000);
+  setTimeout(() => { initUpdateDlListener(); checkUpdate({ silent: true }); }, 3000);
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.2' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.3' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
+  {
+    version: '1.4.3',
+    date: '2026-12-08',
+    changes: [
+      '发现新版本后可一键下载更新包：「关于」弹窗直接下载到 data/updates/，显示实时进度和保存路径，并提供「打开文件夹」',
+      '下载走系统代理（PowerShell/.NET），带 15 分钟超时和大小校验，中断或文件不完整会明确提示并可重试',
+      '只下载不安装：更新包不会自动覆盖程序，数据仍在 data/ 内，用户自行替换 exe 即可',
+    ]
+  },
   {
     version: '1.4.2',
     date: '2026-12-08',
@@ -4685,7 +4707,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.2' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.3' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;
@@ -4698,13 +4720,15 @@ async function loadAppInfo() {
   if ($('aboutVer2')) $('aboutVer2').textContent = appInfoCache.version;
   if ($('aboutAppName')) $('aboutAppName').textContent = appInfoCache.name;
 }
-function showAbout() { renderChangelog(); renderUpdateAddr(); $('aboutMask').classList.add('show'); if (!updateState.checked) checkUpdate({ silent: true }); }
+function showAbout() { renderChangelog(); renderUpdateAddr(); renderUpdateDl(); $('aboutMask').classList.add('show'); if (!updateState.checked) checkUpdate({ silent: true }); }
 function hideAbout() { $('aboutMask').classList.remove('show'); }
 function showHelp() { $('helpMask').classList.add('show'); }
 function hideHelp() { $('helpMask').classList.remove('show'); }
 
 /* ===== 更新检查（公开只读，无需鉴权） =====
-   只做检测与提示，不自动下载、不覆盖程序：发现新版本时点一下复制下载链接。
+   检测 + 下载更新包到本地 data/updates/，但不当场覆盖、不自动安装：
+   用户拿到文件后自行关闭软件、替换 exe 即可（数据在 data/ 内，不受影响）。
+   下载由后端完成（PowerShell/.NET 走系统代理），网页层拿不到跨域二进制。
    双源：部分网络环境（含系统代理策略）会把 api.github.com 拦成 403，
    而 raw.githubusercontent.com 仍可达，故以仓库根目录的 version.json 为主源，
    Releases API 作为备用源，任一成功即采用。
@@ -4737,7 +4761,12 @@ function buildUpdateSources() {
     {
       name: 'version.json',
       url: `https://raw.githubusercontent.com/${repo}/main/version.json`,
-      parse: d => ({ version: d.version, url: d.download_url || d.page_url }),
+      parse: d => ({
+        version: d.version,
+        url: d.download_url || d.page_url,
+        size: Number(d.size) || 0,
+        filename: d.filename || '',
+      }),
     },
     {
       name: 'Releases API',
@@ -4745,12 +4774,20 @@ function buildUpdateSources() {
       headers: { Accept: 'application/vnd.github+json' },
       parse: d => {
         const asset = (d.assets || []).find(a => /\.exe$/i.test(a.name || ''));
-        return { version: d.tag_name, url: asset ? asset.browser_download_url : d.html_url };
+        return {
+          version: d.tag_name,
+          url: asset ? asset.browser_download_url : d.html_url,
+          size: asset ? Number(asset.size) || 0 : 0,
+          filename: asset ? asset.name : '',
+        };
       },
     },
   ];
 }
-let updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+let updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '', size: 0, filename: '' };
+// 更新包下载状态：idle | downloading | done | error
+let updateDl = { phase: 'idle', boundVersion: '', received: 0, total: 0, path: '', filename: '', dir: '', message: '' };
+const UPDATE_PKG_KEY = 'app_update_pkg';
 
 // 语义版本比较：1.4.0 < 1.4.10，非数字段按 0 处理
 function cmpVersion(a, b) {
@@ -4777,7 +4814,12 @@ async function fetchUpdateSource(src) {
     const info = src.parse(await res.json());
     const version = String(info.version || '').replace(/^v/i, '');
     if (!version) throw new Error('响应缺少版本号');
-    return { version, url: info.url || getUpdatePage() };
+    return {
+      version,
+      url: info.url || getUpdatePage(),
+      size: Number(info.size) || 0,
+      filename: info.filename || '',
+    };
   } catch (e) {
     throw (e && e.name === 'AbortError') ? new Error('超时') : e;
   } finally {
@@ -4797,6 +4839,8 @@ async function checkUpdate({ silent = true } = {}) {
   }
   if (hits.length) {
     const best = hits.reduce((a, b) => (cmpVersion(b.version, a.version) > 0 ? b : a));
+    // 版本号可能与文件信息不在同一个源上（version.json 缺 size 时取 API 的）
+    const withMeta = hits.find(h => h.size > 0 && h.version === best.version) || best;
     updateState = {
       checked: true,
       latest: best.version,
@@ -4804,30 +4848,34 @@ async function checkUpdate({ silent = true } = {}) {
       url: best.url,
       error: '',
       source: hits.map(h => h.source).join(' / '),
+      size: withMeta.size || best.size || 0,
+      filename: withMeta.filename || best.filename || '',
     };
   } else {
     updateState = {
-      checked: true, latest: '', newer: false, url: '', source: '',
+      checked: true, latest: '', newer: false, url: '', source: '', size: 0, filename: '',
       error: errs.length ? errs.join('；') : '无可用更新源',
     };
   }
   renderUpdateState();
   // 启动时的静默检查只在"首次发现新版本"时提示一次，避免每次打开都弹
   if (silent && updateState.newer && !wasNewer) {
-    toast(`发现新版本 v${updateState.latest}，可在「关于」中查看下载地址`);
+    toast(`发现新版本 v${updateState.latest}，可在「关于」中下载更新包`);
   }
   return updateState;
 }
 
 function renderUpdateState() {
-  const el = $('aboutUpdateState'); if (!el) return;
+  const el = $('aboutUpdateState');
+  if (!el) return;
   el.onclick = () => checkUpdate({ silent: false });
   el.style.cursor = 'pointer';
-  if (!updateState.checked) { el.textContent = '检查中…'; el.style.color = '#999'; el.title = ''; return; }
+  if (!updateState.checked) { el.textContent = '检查中…'; el.style.color = '#999'; el.title = ''; renderUpdateDl(); return; }
   if (updateState.error) {
     el.textContent = '检查失败';
     el.style.color = '#bbb';
     el.title = updateState.error + '｜点击重试';
+    renderUpdateDl();
     return;
   }
   el.title = '来源：' + updateState.source;
@@ -4841,6 +4889,7 @@ function renderUpdateState() {
     el.style.color = '#389e0d';
     el.title = '点击重新检查（来源：' + updateState.source + '）';
   }
+  renderUpdateDl();
 }
 
 function copyUpdateLink() {
@@ -4850,6 +4899,217 @@ function copyUpdateLink() {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(url).then(done).catch(fail);
   } else { fail(); }
+}
+
+/* ===== 更新包下载：落到 data/updates/，只提示路径，不自动安装 ===== */
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
+  return n + ' B';
+}
+
+// 记住已下载的包（换版本后自动失效，需重新下载）
+function loadUpdatePkg() {
+  try {
+    const raw = localStorage.getItem(UPDATE_PKG_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return (v && v.version && v.path) ? v : null;
+  } catch (e) { return null; }
+}
+function saveUpdatePkg(v) {
+  try {
+    if (v) localStorage.setItem(UPDATE_PKG_KEY, JSON.stringify(v));
+    else localStorage.removeItem(UPDATE_PKG_KEY);
+  } catch (e) {}
+}
+
+// 后端事件：{phase:'start'|'progress'|'done'|'error', received, total, path, filename, dir, message}
+function onUpdateDlEvent(p) {
+  if (!p || !p.phase) return;
+  if (p.total) updateDl.total = Number(p.total) || updateDl.total;
+  if (p.dir) updateDl.dir = p.dir;
+  if (p.filename) updateDl.filename = p.filename;
+  if (p.phase === 'start') {
+    updateDl.phase = 'downloading';
+    updateDl.received = 0;
+    updateDl.message = '';
+  } else if (p.phase === 'progress') {
+    updateDl.phase = 'downloading';
+    updateDl.received = Number(p.received) || 0;
+  } else if (p.phase === 'done') {
+    updateDl.phase = 'done';
+    updateDl.path = p.path || '';
+    updateDl.received = Number(p.received) || updateDl.received;
+    if (Number(p.total)) updateDl.total = Number(p.total);
+    updateDl.message = '';
+    saveUpdatePkg({
+      version: updateState.latest,
+      path: updateDl.path,
+      filename: updateDl.filename,
+      size: updateDl.received,
+    });
+    toast(`更新包已下载：${updateDl.path}`);
+  } else if (p.phase === 'error') {
+    updateDl.phase = 'error';
+    updateDl.message = p.message || '下载失败';
+  }
+  renderUpdateDl();
+}
+
+// 订阅后端下载事件（只订阅一次）
+let updateDlListenerReady = false;
+function initUpdateDlListener() {
+  if (updateDlListenerReady) return;
+  const T = window.__TAURI__;
+  if (!T || !T.event || typeof T.event.listen !== 'function') return;
+  updateDlListenerReady = true;
+  T.event.listen('update-dl', e => onUpdateDlEvent(e && e.payload));
+}
+
+// 渲染「更新包」这一行：进度条 / 保存路径 / 下载按钮
+function renderUpdateDl() {
+  const wrap = $('aboutUpdateDlWrap');
+  if (!wrap) return;
+  // 换了一个新版本号 → 之前的下载状态作废
+  if (updateDl.boundVersion !== updateState.latest) {
+    updateDl = { phase: 'idle', boundVersion: updateState.latest, received: 0, total: 0, path: '', filename: '', dir: '', message: '' };
+  }
+  const pkg = loadUpdatePkg();
+  // 已下载：本次刚下完（done）或上次会话下过（idle + 本地记录版本一致）
+  const donePkg = (updateDl.phase === 'done' && updateDl.path)
+    ? { path: updateDl.path, filename: updateDl.filename }
+    : ((updateDl.phase === 'idle' && pkg && pkg.version === updateState.latest) ? pkg : null);
+  const active = updateState.newer || updateDl.phase === 'downloading' || updateDl.phase === 'error' || !!donePkg;
+  wrap.style.display = active ? '' : 'none';
+  if (!active) return;
+
+  const bar = $('aboutDlBar'), barIn = $('aboutDlBarIn'), st = $('aboutDlState');
+  const btn = $('aboutDlBtn'), openBtn = $('aboutDlOpenBtn');
+  const total = updateDl.total || updateState.size || 0;
+
+  if (updateDl.phase === 'downloading') {
+    const pct = total > 0 ? Math.min(100, Math.round((updateDl.received / total) * 100)) : 0;
+    if (bar) bar.style.display = 'block';
+    if (barIn) barIn.style.width = (total > 0 ? pct : 30) + '%';
+    if (st) {
+      st.textContent = total > 0
+        ? `下载中 ${pct}%（${fmtBytes(updateDl.received)} / ${fmtBytes(total)}）`
+        : `下载中… ${fmtBytes(updateDl.received)}`;
+      st.style.color = 'var(--primary)';
+      st.title = '下载完成后会显示保存路径';
+    }
+    if (btn) { btn.style.display = ''; btn.textContent = '下载中…'; btn.disabled = true; }
+    if (openBtn) openBtn.style.display = 'none';
+    return;
+  }
+
+  if (btn) btn.disabled = false;
+  if (bar) bar.style.display = 'none';
+  if (barIn) barIn.style.width = '0';
+
+  if (donePkg) {
+    if (st) {
+      st.textContent = '已保存：' + donePkg.path;
+      st.style.color = '#389e0d';
+      st.title = '点击复制路径\n' + donePkg.path;
+      st.style.cursor = 'pointer';
+      st.onclick = () => {
+        const done = () => toast('路径已复制');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(donePkg.path).then(done).catch(() => toast(donePkg.path));
+        } else { toast(donePkg.path); }
+      };
+    }
+    if (btn) { btn.style.display = ''; btn.textContent = '打开文件夹'; }
+    if (openBtn) { openBtn.style.display = ''; openBtn.onclick = () => openUpdateFolderSafe(donePkg.filename); }
+    return;
+  }
+
+  if (updateDl.phase === 'error') {
+    if (st) {
+      st.textContent = '下载失败：' + updateDl.message;
+      st.style.color = '#d4380d';
+      st.title = updateDl.message;
+      st.style.cursor = 'default';
+      st.onclick = null;
+    }
+    if (btn) { btn.style.display = ''; btn.textContent = '重试下载'; }
+    if (openBtn) openBtn.style.display = 'none';
+    return;
+  }
+
+  // 发现新版本但还没下载
+  if (st) {
+    st.textContent = total > 0 ? `未下载（约 ${fmtBytes(total)}）` : '未下载';
+    st.style.color = '#999';
+    st.title = '点击右侧按钮下载到 data/updates/';
+    st.style.cursor = 'default';
+    st.onclick = null;
+  }
+  if (btn) { btn.style.display = ''; btn.textContent = '下载更新包'; }
+  if (openBtn) openBtn.style.display = 'none';
+}
+
+function openUpdateFolderSafe(filename) {
+  if (IS_ELECTRON && window.electronAPI.openUpdateFolder) {
+    window.electronAPI.openUpdateFolder(filename || null).catch(e => toast('打开文件夹失败: ' + (e && e.message)));
+    return;
+  }
+  const pkg = loadUpdatePkg();
+  toast(pkg ? pkg.path : '浏览器模式无法打开文件夹');
+}
+
+async function downloadUpdatePkg() {
+  if (!updateState.newer) {
+    if (loadUpdatePkg()) { openUpdateFolderSafe(updateDl.filename); }
+    else { toast('当前已是最新版本，无需下载'); }
+    return;
+  }
+  const pkg = loadUpdatePkg();
+  // 已下载过（版本一致）→ 按钮此时是"打开文件夹"
+  if (pkg && pkg.version === updateState.latest && (updateDl.phase === 'idle' || updateDl.phase === 'done')) {
+    openUpdateFolderSafe(pkg.filename || updateDl.filename);
+    return;
+  }
+  if (updateDl.phase === 'downloading') { toast('正在下载中，请稍候…'); return; }
+  if (!IS_ELECTRON) {
+    copyUpdateLink();
+    toast('浏览器模式不支持直接下载，已复制链接');
+    return;
+  }
+  initUpdateDlListener();
+  updateDl = {
+    phase: 'downloading',
+    boundVersion: updateState.latest,
+    received: 0,
+    total: updateState.size || 0,
+    path: '', filename: updateState.filename || '', dir: '', message: '',
+  };
+  renderUpdateDl();
+  try {
+    const r = await window.electronAPI.downloadUpdate({
+      url: updateState.url,
+      filename: updateState.filename || '',
+      expectedSize: updateState.size || 0,
+    });
+    if (r && r.dir) updateDl.dir = r.dir;
+    if (r && r.filename) updateDl.filename = r.filename;
+    // 命中已有文件（大小一致）→ 事件不会再来，这里直接收尾
+    if (r && r.cached && r.path) {
+      updateDl.phase = 'done';
+      updateDl.path = r.path;
+      updateDl.received = Number(r.size) || 0;
+      updateDl.total = Number(r.size) || updateDl.total;
+      saveUpdatePkg({ version: updateState.latest, path: r.path, filename: r.filename || updateDl.filename, size: updateDl.received });
+      renderUpdateDl();
+    }
+  } catch (e) {
+    updateDl.phase = 'error';
+    updateDl.message = (e && e.message) || String(e) || '下载失败';
+    renderUpdateDl();
+  }
 }
 
 // 「关于」里的更新地址：显示为可点击复制，⚙ 可改更新源仓库
@@ -4881,7 +5141,7 @@ function editUpdateRepo() {
         try { localStorage.setItem(UPDATE_REPO_KEY, repo); } catch (e) {}
         toast('更新源已设为 ' + repo);
       }
-      updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+      updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '', size: 0, filename: '' };
       renderUpdateAddr();
       renderUpdateState();
       checkUpdate({ silent: true });
@@ -4891,7 +5151,7 @@ function editUpdateRepo() {
 async function manualCheckUpdate() {
   const el = $('aboutUpdateState');
   if (el) { el.textContent = '检查中…'; el.style.color = '#999'; }
-  updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+  updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '', size: 0, filename: '' };
   await checkUpdate({ silent: false });
 }
 

@@ -45,9 +45,10 @@ jobs:
           shopt -s nullglob
           assets=(releases/*.exe)
           name=$(basename "${assets[0]:-none.exe}")
-          python3 - "$tag" "$name" "${{ github.repository }}" <<'PY'
+          size=$(stat -c%s "${assets[0]:-/dev/null}" 2>/dev/null || echo 0)
+          python3 - "$tag" "$name" "${{ github.repository }}" "$size" <<'PY'
           import json, os, sys, datetime
-          tag, name, repo = sys.argv[1], sys.argv[2], sys.argv[3]
+          tag, name, repo, size = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4] or 0)
           ver = tag[1:] if tag[:1] in ("v", "V") else tag
           # 若仓库里已为该版本预写说明，则保留；否则置空
           prev = {}
@@ -61,6 +62,8 @@ jobs:
               "version": ver,
               "download_url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
               "page_url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "size": size,
+              "filename": name,
               "notes": notes,
               "published_at": datetime.date.today().isoformat(),
           }
