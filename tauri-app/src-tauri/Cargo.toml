@@ -29,6 +29,11 @@ chrono = "0.4"
 
 [profile.dev]
 incremental = true
+# v1.4.4：debug 产物体积治理。默认 debug = true 带完整调试信息
+#   → staticlib 的 keyword_filter_lib.lib 单个 982,503,808 字节（0.92GB）；
+#   一天重建十几次，每次往 D 盘回收站扔近 1GB（D 盘因此少了 33GB）。
+#   line-tables-only 保留行号表（panic 仍能定位到行），砍掉变量/类型调试信息。
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1

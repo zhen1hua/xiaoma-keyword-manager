@@ -1,0 +1,6 @@
+# 行尾钉死：仓库 core.autocrlf=true → checkout 时会把 LF 文件转成 CRLF。
+#   tauri-build 自动生成的 schema 本来就是 LF（tauri 自己写的），
+#   被转成 CRLF 后 git 认为「文件被改了」→ git status 反复报 M，
+#   而 git diff 又是空的（内容零差异）—— 典型的行尾漂移假象。
+#   （内容零差异，钉死行尾即可，不必从版本控制里移除）
+tauri-app/src-tauri/gen/schemas/*.json text eol=lf

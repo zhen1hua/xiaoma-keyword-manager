@@ -26,3 +26,4 @@ data/updates/
 
 # 本地打包产物（安装包改名后暂存）
 tauri-app/out/
+tauri-app/src-tauri/Cargo.toml.bak-*
