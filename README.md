@@ -1,6 +1,6 @@
 # 小马过河关键词管理器
 
-淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.1**。
+淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.2**。
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
@@ -8,15 +8,15 @@
 
 Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
 
-**[⬇ xiaoma-keyword-manager_v1.4.1_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.1/xiaoma-keyword-manager_v1.4.1_windows-x64.exe)** · 6.4 MB
+**[⬇ xiaoma-keyword-manager_v1.4.2_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.2/xiaoma-keyword-manager_v1.4.2_windows-x64.exe)** · 6.4 MB
 
 历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
 
 ```
-SHA256: 8b4680c64b42923c9be35be70555e160b872ccc284bd9deeca72099f864f366c
+SHA256: bd1d8f9015d71a76ef15228de590a00da6386cc72c84f91658d8616a97641b8d
 ```
 
-> v1.4.1 起程序内置更新检查：「关于」弹窗会显示最新版本并可直接取下载链接。
+> v1.4.1 起程序内置更新检查，「关于」弹窗显示最新版本并可直接取下载链接；v1.4.2 起更新地址指向 GitHub，且更新源可在「关于 → 更新地址 ⚙」中改到自己的仓库。
 
 首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
 
