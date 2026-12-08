@@ -6,9 +6,11 @@
 
 ## 下载
 
-Windows x64 免安装版，双击即可运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
+Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
 
-**[xiaoma-keyword-manager_v1.4.0_windows-x64.exe](releases/xiaoma-keyword-manager_v1.4.0_windows-x64.exe)** · 6.4 MB
+**[⬇ xiaoma-keyword-manager_v1.4.0_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.0/xiaoma-keyword-manager_v1.4.0_windows-x64.exe)** · 6.4 MB
+
+历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
 
 ```
 SHA256: e75d53808aaad2681709ec36cc19d7c11a3cabb1d06b6f4d51138c5261da3a56
