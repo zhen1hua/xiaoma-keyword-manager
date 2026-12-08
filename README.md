@@ -4,6 +4,22 @@
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
+## 界面预览
+
+**筛选工作台** — 关键词导入、筛选条件配置与三步引导式筛选：
+
+![筛选工作台](screenshots/01-filter-workbench.png)
+
+**已入库关键词** — 多词库管理、批量操作与导出：
+
+![已入库关键词](screenshots/02-keyword-library.png)
+
+**备份恢复与局域网共享** — 自动备份策略、手动备份/恢复与多用户访问设置：
+
+![备份与局域网共享](screenshots/03-backup-and-lan.png)
+
+> 说明：截图展示的是前端页面在浏览器中的渲染效果（无真实数据）。桌面版本地运行时由 Tauri 注入 `electronAPI` 兼容层，功能与截图一致。
+
 ## 主要功能
 
 - 关键词导入：支持 `.csv` / `.xlsx` / `.xls` / `.txt`，多文件批量识别与列名映射
