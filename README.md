@@ -16,7 +16,7 @@ Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runt
 SHA256: bd1d8f9015d71a76ef15228de590a00da6386cc72c84f91658d8616a97641b8d
 ```
 
-> v1.4.1 起程序内置更新检查，「关于」弹窗显示最新版本并可直接取下载链接；v1.4.2 起更新地址指向 GitHub，且更新源可在「关于 → 更新地址 ⚙」中改到自己的仓库。
+> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；**v1.4.3 起发现新版本可在「关于」里一键下载更新包到 `data/updates/`**，显示实时进度与保存路径，只下载不安装。
 
 首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
 
@@ -45,7 +45,7 @@ SHA256: bd1d8f9015d71a76ef15228de590a00da6386cc72c84f91658d8616a97641b8d
 - 效果数据：点击率、收藏、加购、ROI 等报表字段回填，关键词长度分布图与 TOP 榜
 - 数据管理：一键备份/恢复、自动备份、自定义备份路径
 - 桌面集成：系统托盘常驻、开机自启、局域网多用户共享（默认关闭）
-- 更新检查：启动后静默检查新版本，`关于` 弹窗内可手动检查并复制下载链接（只提示，不自动下载、不覆盖程序）
+- 更新检查与下载：启动后静默检查新版本，`关于` 弹窗内可手动检查、一键把更新包下载到 `data/updates/`（带进度与路径提示，不自动安装、不覆盖程序）
 
 ## 技术架构
 
@@ -98,7 +98,7 @@ cargo build --release
 发版流程：改版本号（`Cargo.toml` / `tauri.conf.json`）→ `cargo build --release` → 把 exe 放到 `releases/` → 推送标签。
 
 ```bash
-git tag v1.4.1 && git push origin v1.4.1
+git tag v1.4.3 && git push origin v1.4.3
 ```
 
 标签推送后由 `.github/workflows/release.yml` 自动完成两件事：创建 GitHub Release 并附加 `releases/` 下的 exe、同步仓库根目录的 `version.json`。
@@ -110,7 +110,9 @@ git tag v1.4.1 && git push origin v1.4.1
 | 1 | `raw.githubusercontent.com/.../main/version.json` | 主源，CDN 直出、无鉴权、无速率限制 |
 | 2 | `api.github.com/.../releases/latest` | 备用源，部分网络或系统代理会把该域名拦成 403 |
 
-两源都会请求并取其中**最高版本**，避免 `version.json` 同步滞后导致漏报。失败时静默（启动检查不打扰，`关于` 内显示具体错误并可点重试），不自动下载、不覆盖程序，发现新版本只提示并复制下载链接。
+两源都会请求并取其中**最高版本**，避免 `version.json` 同步滞后导致漏报。失败时静默（启动检查不打扰，`关于` 内显示具体错误并可点重试）。
+
+**更新包下载**（v1.4.3 起）：`关于 → 更新包` 行提供「下载更新包」按钮，后端命令 `download_update` 把 exe 落到 `<数据目录>/updates/`，先写 `.part` 再改名，校验文件大小后通过 `update-dl` 事件回报 `start / progress / done / error`。下载交给 `System.Net.WebClient`（.NET 会读取 Windows 系统代理，与 WebView2 行为一致）；`curl.exe` 不读系统代理，只在直连可用时作为兜底。总超时 15 分钟，中断或文件不完整会明确提示并可重试。**只下载不安装**：程序不会被覆盖，用户自行关闭软件替换 exe 即可，`data/` 里的数据不受影响。
 
 **更新源可改**：`关于 → 更新地址` 右侧的 ⚙ 可把源改到自己的 fork 或镜像仓库（填 `owner/repo`，也可直接粘贴 GitHub 链接），留空恢复官方仓库。配置存在 `localStorage` 的 `app_update_repo`，两个源的地址都由它派生，不带任何第三方网盘地址。
 

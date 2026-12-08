@@ -20,3 +20,6 @@ archive/**/data/*.db
 archive/**/data/*.db-shm
 archive/**/data/*.db-wal
 archive/**/data/backups/
+
+# 下发的更新包（运行时产物，不入库）
+data/updates/
