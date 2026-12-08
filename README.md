@@ -1,0 +1,127 @@
+# 小马过河关键词管理器
+
+淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.0**。
+
+软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
+
+## 界面预览
+
+**筛选工作台**（桌面版实机截图）— 关键词导入、筛选条件配置与三步引导式筛选：
+
+![筛选工作台](screenshots/01-main-window.png)
+
+**已入库关键词** — 多词库管理、批量操作与导出：
+
+![已入库关键词](screenshots/02-keyword-library.png)
+
+**备份恢复与局域网共享** — 自动备份策略、手动备份/恢复与多用户访问设置：
+
+![备份与局域网共享](screenshots/03-backup-and-lan.png)
+
+> 说明：第一张是桌面版在本机运行的实机截图（空库首次启动状态）；后两张取自同一份前端页面在浏览器中的渲染结果，与桌面版共用同一套代码，功能一致。
+
+## 主要功能
+
+- 关键词导入：支持 `.csv` / `.xlsx` / `.xls` / `.txt`，多文件批量识别与列名映射
+- 词库管理：多词库、词库类目、关键词移动与回收站恢复
+- 过滤词体系：多过滤词库、两级类目、排除原因标记、推荐词包一键导入
+- 筛选工作台：六步向导式筛选、指标模板、表头/字段模板管理
+- 效果数据：点击率、收藏、加购、ROI 等报表字段回填，关键词长度分布图与 TOP 榜
+- 数据管理：一键备份/恢复、自动备份、自定义备份路径
+- 桌面集成：系统托盘常驻、开机自启、局域网多用户共享（默认关闭）
+
+## 技术架构
+
+| 层 | 实现 |
+| --- | --- |
+| 桌面壳 | Tauri 2（Rust 1.77+），托盘、单实例、开机自启、对话框插件 |
+| 后端 | `tauri-app/src-tauri/src/`：数据库、API、匹配、文件解析、拼音、局域网服务 |
+| 数据库 | SQLite（rusqlite，bundled），FTS5 trigram 全文检索 |
+| 文件解析 | calamine（Excel） |
+| 局域网 | tiny_http，内嵌前端页面，默认端口 3456 |
+| 前端 | `public/index.html`、`public/help.html`，原生 JS 单文件，无构建步骤 |
+| 兼容层 | 启动时注入 `electronAPI` shim，将调用映射到 Tauri `invoke` 命令 |
+
+## 目录结构
+
+```
+├── public/                  # 前端页面（Tauri 与测试共用）
+│   ├── index.html
+│   └── help.html
+├── scripts/                 # 基于 CDP 的端到端/冒烟/单元测试脚本
+├── tauri-app/
+│   ├── src-tauri/
+│   │   ├── src/             # Rust 后端模块
+│   │   ├── capabilities/    # Tauri 权限配置
+│   │   ├── icons/           # 应用与托盘图标
+│   │   ├── tauri.conf.json  # 应用配置（frontendDist 指向 ../../public）
+│   │   └── Cargo.toml
+│   ├── scripts/             # 诊断与图标生成脚本
+│   └── 构建release.bat      # Windows 下的 release 构建脚本（需按本机 Cargo 路径修改）
+└── README.md
+```
+
+## 构建与运行
+
+前置条件：Rust 1.77+、Tauri 2 系统依赖、WebView2 Runtime。
+
+```bash
+cd tauri-app/src-tauri
+cargo build --release
+```
+
+产物位于 `tauri-app/src-tauri/target/release/`。Windows 下也可使用 `tauri-app/构建release.bat`，使用前请把脚本里的 Cargo 路径改为本机实际路径。
+
+- 发布版数据目录：exe 同级的 `data/`，便于用户整体备份
+- 开发版数据目录：项目根目录 `data/`
+- 前端无需 `npm install` 或构建步骤，Tauri 在编译期嵌入 `public/`
+
+## 测试
+
+`scripts/` 下的测试通过 CDP 连接运行中的窗口：
+
+```bash
+node scripts/smoke-test.js
+node scripts/unit-test.js
+node scripts/integration-test.js
+node scripts/e2e-test.js
+```
+
+注意：WebView2 Runtime 150+ 的安全加固会忽略 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，导致 `--remote-debugging-port` 不生效。若需 CDP 测试，请使用支持该参数的运行时版本，或在应用中显式启用 DevTools。
+
+## 已知限制
+
+### 部分环境下窗口白屏（Chromium 沙箱无法建立）
+
+**现象**：程序正常启动、托盘图标出现、数据库初始化完成（调试日志能看到 `[setup] Db::init 完成`），但窗口内容一片空白。
+
+**根因**：宿主机的安全软件或系统策略拦截了 Chromium 的沙箱，渲染进程起不来，页面停在空白画布。同机 Electron 版（同样的 Chromium 内核）会直接报错：
+
+```
+FATAL: GPU process isn't usable. Goodbye.
+```
+
+**实测结论**：只加 `--disable-gpu-sandbox` **仍然白屏**，说明问题不在 GPU 沙箱这一项，而是整体沙箱建立失败；必须整体关闭沙箱（`--no-sandbox`）才能正常渲染。
+
+**规避**：建窗时传入 `--no-sandbox`。注意 `additional_browser_args` 会整体覆盖 wry 的默认值，需手动补回 `--disable-features`：
+
+```rust
+WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+    .title("小马过河关键词管理器")
+    .inner_size(1280.0, 860.0)
+    .visible(true)
+    .additional_browser_args(
+        "--no-sandbox \
+         --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+    )
+```
+
+**安全影响**：`--no-sandbox` 会关闭 Chromium 的进程级沙箱。本应用只渲染随包分发的本地页面（`tauri://` 协议，且 `on_navigation` 拦截一切外部跳转），不加载远程内容，风险可控；但如果你的环境没有这类拦截问题，建议删掉这一行，恢复默认沙箱。
+
+### 其他
+
+- 旧版 Electron 实现不再维护，仅保留在 Git 历史中。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 zhen1hua

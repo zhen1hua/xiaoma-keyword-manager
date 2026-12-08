@@ -147,6 +147,14 @@ pub fn run() {
                 .min_inner_size(960.0, 640.0)
                 .center()
                 .visible(true)
+                // 本机环境下 Chromium 的沙箱无法建立，GPU 进程启动即崩溃，窗口停在白屏。
+                // 实测：仅加 --disable-gpu-sandbox 仍白屏，必须整体关闭沙箱才能渲染。
+                // 注意 additional_browser_args 会覆盖 wry 的默认参数，需手动补回
+                // --disable-features，否则 Windows 会用系统 UI 接管部分区域。
+                .additional_browser_args(
+                    "--no-sandbox \
+                     --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+                )
                 .initialization_script(ELECTRON_API_SHIM)
                 .on_navigation(|url| {
                     // 安全防护：拦截外部导航（如拖拽文件到窗口导致页面被替换为文件内容）
