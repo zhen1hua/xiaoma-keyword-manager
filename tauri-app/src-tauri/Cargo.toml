@@ -1,6 +1,6 @@
 [package]
 name = "keyword-filter"
-version = "1.4.0"
+version = "1.4.1"
 description = "小马过河关键词管理器 - 淘宝直通车推广关键词筛选工具"
 authors = ["xiaoma"]
 edition = "2021"
