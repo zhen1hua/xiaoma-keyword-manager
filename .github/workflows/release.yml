@@ -1,0 +1,39 @@
+name: release
+
+# 推送 v* 标签时，把 releases/ 下的可执行文件作为 Release 资源发布。
+# 使用 GitHub 运行时注入的 GITHUB_TOKEN，仓库内不保存任何密钥。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish release with assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          shopt -s nullglob
+          assets=(releases/*.exe)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "releases/ 下没有 .exe，跳过资源上传"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag 已存在，补充资源"
+            if [ ${#assets[@]} -gt 0 ]; then
+              gh release upload "$tag" "${assets[@]}" --clobber
+            fi
+          else
+            gh release create "$tag" ${assets[@]+"${assets[@]}"} \
+              --title "小马过河关键词管理器 ${tag}" \
+              --notes "Windows x64 免安装版。首次启动会在 exe 同级目录创建 data/。详见 README。"
+          fi
