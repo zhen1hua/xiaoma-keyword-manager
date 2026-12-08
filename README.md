@@ -1,22 +1,31 @@
 # 小马过河关键词管理器
 
-淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.3**。
+淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.4**。
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
 ## 下载
 
-Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
+Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
 
-**[⬇ xiaoma-keyword-manager_v1.4.3_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.3/xiaoma-keyword-manager_v1.4.3_windows-x64.exe)** · 6.5 MB
+**① 安装版**（推荐，自动建开始菜单快捷方式、可在「应用和功能」卸载）
+
+**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe)** · 2.5 MB
+
+**② 免安装版**（解压后双击运行，数据放在 exe 同级 `data/`）
+
+**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64.exe)** · 6.5 MB
 
 历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
 
 ```
-SHA256: eb26c25e445b89eaef11dc4ef6c8e0b419ee6a5292c0c5d12182d603effb9550
+免安装版 SHA256: 9c3f98437b10ac0f07a7bb5575dc27222ee054742994476ceec29cee50e1f16c
+安装包   SHA256: e31279060127158a0f8796d311634114caa090e8cc3d00a4b706a55d64786e35
 ```
 
-> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；**v1.4.3 起发现新版本可在「关于」里一键下载更新包到 `data/updates/`**，显示实时进度与保存路径，只下载不安装。
+> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；v1.4.3 起可一键下载更新包；**v1.4.4 起下载完成即可「立即安装」自动替换并重启**。
+
+安装版卸载时**只删程序，保留 `data/` 里的关键词数据**；要彻底清除需手动删掉安装目录。
 
 首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
 
@@ -45,7 +54,7 @@ SHA256: eb26c25e445b89eaef11dc4ef6c8e0b419ee6a5292c0c5d12182d603effb9550
 - 效果数据：点击率、收藏、加购、ROI 等报表字段回填，关键词长度分布图与 TOP 榜
 - 数据管理：一键备份/恢复、自动备份、自定义备份路径
 - 桌面集成：系统托盘常驻、开机自启、局域网多用户共享（默认关闭）
-- 更新检查与下载：启动后静默检查新版本，`关于` 弹窗内可手动检查、一键把更新包下载到 `data/updates/`（带进度与路径提示，不自动安装、不覆盖程序）
+- 更新检查、下载与安装：启动后静默检查新版本，`关于` 弹窗内可手动检查、一键下载更新包到 `data/updates/`（带进度与路径），并可直接「立即安装」自动替换程序并重启
 
 ## 技术架构
 
@@ -98,7 +107,7 @@ cargo build --release
 发版流程：改版本号（`Cargo.toml` / `tauri.conf.json`）→ `cargo build --release` → 把 exe 放到 `releases/` → 推送标签。
 
 ```bash
-git tag v1.4.3 && git push origin v1.4.3
+git tag v1.4.4 && git push origin v1.4.4
 ```
 
 标签推送后由 `.github/workflows/release.yml` 自动完成两件事：创建 GitHub Release 并附加 `releases/` 下的 exe、同步仓库根目录的 `version.json`。
@@ -112,7 +121,9 @@ git tag v1.4.3 && git push origin v1.4.3
 
 两源都会请求并取其中**最高版本**，避免 `version.json` 同步滞后导致漏报。失败时静默（启动检查不打扰，`关于` 内显示具体错误并可点重试）。
 
-**更新包下载**（v1.4.3 起）：`关于 → 更新包` 行提供「下载更新包」按钮，后端命令 `download_update` 把 exe 落到 `<数据目录>/updates/`，先写 `.part` 再改名，校验文件大小后通过 `update-dl` 事件回报 `start / progress / done / error`。下载交给 `System.Net.WebClient`（.NET 会读取 Windows 系统代理，与 WebView2 行为一致）；`curl.exe` 不读系统代理，只在直连可用时作为兜底。总超时 15 分钟，中断或文件不完整会明确提示并可重试。**只下载不安装**：程序不会被覆盖，用户自行关闭软件替换 exe 即可，`data/` 里的数据不受影响。
+**更新包下载**（v1.4.3 起）：`关于 → 更新包` 行提供「下载更新包」按钮，后端命令 `download_update` 把 exe 落到 `<数据目录>/updates/`，先写 `.part` 再改名，校验文件大小后通过 `update-dl` 事件回报 `start / progress / done / error`。下载交给 `System.Net.WebClient`（.NET 会读取 Windows 系统代理，与 WebView2 行为一致）；`curl.exe` 不读系统代理，只在直连可用时作为兜底。总超时 15 分钟，中断或文件不完整会明确提示并可重试。
+
+**立即安装**（v1.4.4 起）：下载完成后出现「立即安装」，确认后由后端 `install_update` 完成替换并重启。Windows 不允许覆盖正在运行的 exe、但允许改名，因此流程是：更新包复制到程序目录 → 把自己改名成 `<exe>.<pid>.old` → 替换器（PowerShell `-EncodedCommand`，避免中文路径编码问题）等本进程退出后把 `<exe>.<pid>.new` 移成 `<exe>`（带重试）→ 启动新程序 → 删备份。**任何一步失败都会把备份改回去**，保证 exe 路径上始终有可执行文件；新版本启动时还会清掉残留的 `.new` / `.old`。关键词数据在 `data/` 目录，全程不受影响。若程序装在受保护目录（如 Program Files），复制阶段会失败并给出提示，此时手动替换 exe 即可。
 
 **更新源可改**：`关于 → 更新地址` 右侧的 ⚙ 可把源改到自己的 fork 或镜像仓库（填 `owner/repo`，也可直接粘贴 GitHub 链接），留空恢复官方仓库。配置存在 `localStorage` 的 `app_update_repo`，两个源的地址都由它派生，不带任何第三方网盘地址。
 

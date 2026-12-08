@@ -23,3 +23,6 @@ archive/**/data/backups/
 
 # 下发的更新包（运行时产物，不入库）
 data/updates/
+
+# 本地打包产物（安装包改名后暂存）
+tauri-app/out/

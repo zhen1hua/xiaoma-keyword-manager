@@ -35,7 +35,7 @@ jobs:
           else
             gh release create "$tag" ${assets[@]+"${assets[@]}"} \
               --title "小马过河关键词管理器 ${tag}" \
-              --notes "Windows x64 免安装版。首次启动会在 exe 同级目录创建 data/。详见 README。"
+              --notes "Windows x64。文件名带 _setup 的为安装版，不带的是免安装版（首次启动在 exe 同级创建 data/）。两者功能一致，详见 README。"
           fi
 
       - name: Sync version.json
@@ -44,8 +44,15 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           shopt -s nullglob
           assets=(releases/*.exe)
-          name=$(basename "${assets[0]:-none.exe}")
-          size=$(stat -c%s "${assets[0]:-/dev/null}" 2>/dev/null || echo 0)
+          portable=()
+          for f in "${assets[@]}"; do
+            case "$(basename "$f")" in
+              *setup*|*installer*) ;;
+              *) portable+=("$f") ;;
+            esac
+          done
+          name=$(basename "${portable[0]:-none.exe}")
+          size=$(stat -c%s "${portable[0]:-/dev/null}" 2>/dev/null || echo 0)
           python3 - "$tag" "$name" "${{ github.repository }}" "$size" <<'PY'
           import json, os, sys, datetime
           tag, name, repo, size = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4] or 0)

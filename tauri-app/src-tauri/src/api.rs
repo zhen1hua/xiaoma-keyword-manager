@@ -526,3 +526,201 @@ pub async fn open_update_folder(
         .map_err(|e| format!("打开目录失败: {}", e))?;
     Ok(json!({ "ok": true, "dir": dir.to_string_lossy() }))
 }
+
+// ============================================================
+// 立即安装更新包：替换当前 exe 并重启
+// Windows 不允许覆盖正在运行的 exe，但允许 rename。因此流程为：
+//   1) 更新包复制到程序目录（同卷）<exe>.<pid>.new
+//   2) 把正在运行的自己 rename 成 <exe>.<pid>.old（失败即回滚）
+//   3) 交给替换器（PowerShell，-EncodedCommand 避免中文路径/引号编码问题）：
+//      等本进程退出 → <exe>.<pid>.new 移成 <exe>（带重试）→ 启动新程序 → 删备份
+//      换不成功就把备份改回去，保证 exe 路径始终有可执行文件
+//   4) 1.2 秒后本进程退出（先让前端画出"正在重启"）
+// 新版本启动时会清掉所有 <exe>.*.new / <exe>.*.old 残留。
+// ============================================================
+
+/// PowerShell -EncodedCommand 需要 UTF-16LE 的 Base64
+fn b64_utf16le(s: &str) -> String {
+    let mut bytes: Vec<u8> = Vec::with_capacity(s.len() * 2);
+    for u in s.encode_utf16() {
+        bytes.push((u & 0xff) as u8);
+        bytes.push((u >> 8) as u8);
+    }
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// 程序目录下的临时文件路径：<exe名>.<tag>
+/// 用带 pid/时间戳的 tag 命名，避免两次安装互相踩（旧脚本删新脚本的备份）
+fn exe_sidecar(exe: &Path, tag: &str) -> Result<PathBuf, String> {
+    let dir = exe.parent().ok_or("无法获取程序目录")?;
+    let name = exe.file_name().ok_or("无法获取程序文件名")?.to_string_lossy().to_string();
+    Ok(dir.join(format!("{}.{}", name, tag)))
+}
+
+/// 启动时清理上次更新可能留下的残留（新版本自愈）
+pub fn cleanup_update_leftovers(data_dir: &Path) {
+    if let Ok(cur) = std::env::current_exe() {
+        if let Some(dir) = cur.parent() {
+            let exe_name = cur
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let prefix = format!("{}.", exe_name);
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    let fname = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    if fname.starts_with(&prefix)
+                        && (fname.ends_with(".new") || fname.ends_with(".old"))
+                    {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(data_dir.join("updates")) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if ext.eq_ignore_ascii_case("part") || ext.eq_ignore_ascii_case("log") {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+}
+
+/// 安装更新包并重启程序。只接受 data/updates/ 下的 .exe。
+#[tauri::command]
+pub async fn install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    filename: String,
+) -> Result<Value, String> {
+    let name = sanitize_update_name(Some(&filename), "");
+    if !name.to_ascii_lowercase().ends_with(".exe") {
+        return Err("更新包必须是 .exe".to_string());
+    }
+    let pkg = state.data_dir.join("updates").join(&name);
+    let pkg_len = std::fs::metadata(&pkg)
+        .map_err(|_| "找不到已下载的更新包，请重新下载".to_string())?
+        .len();
+    // 低于 256KB 基本不可能是本程序，防误装
+    if pkg_len < 256 * 1024 {
+        return Err("更新包大小异常（可能是下载未完成），请重新下载".to_string());
+    }
+
+    let cur = std::env::current_exe().map_err(|e| format!("无法获取当前程序路径: {}", e))?;
+    // tag 带 pid，保证两次安装不会互相删对方的中间文件
+    let tag = std::process::id().to_string();
+    let staging = exe_sidecar(&cur, &format!("{}.new", tag))?;
+    let backup = exe_sidecar(&cur, &format!("{}.old", tag))?;
+
+    // 0) 顺手清掉历史残留（上次异常中断留下的），避免同时存在多个 .new/.old
+    if let Some(dir) = cur.parent() {
+        let exe_name = cur.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let prefix = format!("{}.", exe_name);
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                let fname = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                if fname.starts_with(&prefix) && (fname.ends_with(".new") || fname.ends_with(".old")) {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+    }
+
+    // 1) 先复制到程序目录：同卷 + 写入失败能当场报错（目录只读/被杀软拦）
+    std::fs::copy(&pkg, &staging)
+        .map_err(|e| format!("复制更新包到程序目录失败（目录可能不可写）: {}", e))?;
+    match std::fs::metadata(&staging) {
+        Ok(m) if m.len() == pkg_len => {}
+        Ok(m) => {
+            let _ = std::fs::remove_file(&staging);
+            return Err(format!("复制后大小不一致（{} != {}）", m.len(), pkg_len));
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&staging);
+            return Err(format!("校验更新包失败: {}", e));
+        }
+    }
+
+    // 2) 把自己改名让位（运行中的 exe 可以 rename，不可以覆盖）
+    if let Err(e) = std::fs::rename(&cur, &backup) {
+        let _ = std::fs::remove_file(&staging);
+        return Err(format!("无法备份当前程序（可能被杀毒软件锁定）: {}", e));
+    }
+
+    // 3) 替换器：等本进程退出 → 换文件（带重试）→ 启动新程序 → 清理备份。
+    //    任何一步失败都必须让 exe 路径上有可执行文件，否则用户就"没有程序了"。
+    let q = |s: &str| s.replace('\'', "''");
+    let script = format!(
+        "$ErrorActionPreference='SilentlyContinue'\n\
+         $target='{target}'\n\
+         $staging='{staging}'\n\
+         $backup='{backup}'\n\
+         $updPid={pid}\n\
+         for($i=0;$i -lt 240;$i++){{ if(-not (Get-Process -Id $updPid -ErrorAction SilentlyContinue)){{break}}; Start-Sleep -Milliseconds 250 }}\n\
+         Start-Sleep -Milliseconds 600\n\
+         $ok=$false\n\
+         for($i=0;$i -lt 30;$i++){{\n\
+           if(Test-Path -LiteralPath $target){{ $ok=$true; break }}\n\
+           if(-not (Test-Path -LiteralPath $staging)){{ break }}\n\
+           Move-Item -LiteralPath $staging -Destination $target -Force\n\
+           if(Test-Path -LiteralPath $target){{ $ok=$true; break }}\n\
+           Start-Sleep -Milliseconds 500\n\
+         }}\n\
+         if(-not $ok){{\n\
+           if(-not (Test-Path -LiteralPath $target)){{\n\
+             if(Test-Path -LiteralPath $backup){{ Move-Item -LiteralPath $backup -Destination $target -Force }}\n\
+             elseif(Test-Path -LiteralPath $staging){{ Move-Item -LiteralPath $staging -Destination $target -Force }}\n\
+           }}\n\
+         }}\n\
+         if(Test-Path -LiteralPath $target){{\n\
+           Start-Process -FilePath $target\n\
+           Start-Sleep -Seconds 4\n\
+           if($ok){{ Remove-Item -LiteralPath $backup -Force }}\n\
+         }}",
+        target = q(&cur.to_string_lossy()),
+        staging = q(&staging.to_string_lossy()),
+        backup = q(&backup.to_string_lossy()),
+        pid = std::process::id(),
+    );
+    let mut cmd = hidden_cmd("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        &b64_utf16le(&script),
+    ]);
+    if let Err(e) = cmd.spawn() {
+        // 回滚：恢复原文件名，删掉临时包，程序继续可用
+        let _ = std::fs::rename(&backup, &cur);
+        let _ = std::fs::remove_file(&staging);
+        return Err(format!("启动替换进程失败: {}", e));
+    }
+
+    // 4) 稍候退出，让前端先把"正在重启"画出来
+    let target = cur.to_string_lossy().to_string();
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        app2.exit(0);
+    });
+    Ok(json!({ "ok": true, "restarting": true, "target": target }))
+}
