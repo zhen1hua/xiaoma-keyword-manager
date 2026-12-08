@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+dist_data_backup/
+.workbuddy/
+.joycode/
+tauri-app/src-tauri/target/
+tauri-app/src-tauri/check_errors.txt
+*.log
