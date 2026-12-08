@@ -884,6 +884,9 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
           <span style="color:#999">版本号</span><b id="aboutVer2">1.2.0</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
+          <span style="color:#999">最新版本</span><b id="aboutUpdateState" style="font-weight:600;color:#999;cursor:pointer" title="点击检查更新">未检查</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">创作人</span><b>小马过河RPA</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
@@ -910,6 +913,7 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       </div>
     </div>
     <div class="modal-foot">
+      <button class="btn btn-outline" onclick="manualCheckUpdate()" id="aboutCheckBtn">检查更新</button>
       <button class="btn btn-outline" onclick="hideAbout()">关闭</button>
     </div>
   </div>
@@ -4597,6 +4601,8 @@ function initEnvMode() {
     $('autoBackupCard').style.display = 'none';
   }
   loadAppInfo(); // 加载软件名称/版本号（关于信息）
+  // 启动后延迟静默检查更新：不阻塞首屏，网络不通时静默放弃
+  setTimeout(() => checkUpdate({ silent: true }), 3000);
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
@@ -4675,10 +4681,136 @@ async function loadAppInfo() {
   if ($('aboutVer2')) $('aboutVer2').textContent = appInfoCache.version;
   if ($('aboutAppName')) $('aboutAppName').textContent = appInfoCache.name;
 }
-function showAbout() { renderChangelog(); $('aboutMask').classList.add('show'); }
+function showAbout() { renderChangelog(); $('aboutMask').classList.add('show'); if (!updateState.checked) checkUpdate({ silent: true }); }
 function hideAbout() { $('aboutMask').classList.remove('show'); }
 function showHelp() { $('helpMask').classList.add('show'); }
 function hideHelp() { $('helpMask').classList.remove('show'); }
+
+/* ===== 更新检查（公开只读，无需鉴权） =====
+   只做检测与提示，不自动下载、不覆盖程序：发现新版本时点一下复制下载链接。
+   双源：部分网络环境（含系统代理策略）会把 api.github.com 拦成 403，
+   而 raw.githubusercontent.com 仍可达，故以仓库根目录的 version.json 为主源，
+   Releases API 作为备用源，任一成功即采用。 */
+const UPDATE_PAGE = 'https://github.com/zhen1hua/xiaoma-keyword-manager/releases/latest';
+const UPDATE_SOURCES = [
+  {
+    name: 'version.json',
+    url: 'https://raw.githubusercontent.com/zhen1hua/xiaoma-keyword-manager/main/version.json',
+    parse: d => ({ version: d.version, url: d.download_url || d.page_url }),
+  },
+  {
+    name: 'Releases API',
+    url: 'https://api.github.com/repos/zhen1hua/xiaoma-keyword-manager/releases/latest',
+    headers: { Accept: 'application/vnd.github+json' },
+    parse: d => {
+      const asset = (d.assets || []).find(a => /\.exe$/i.test(a.name || ''));
+      return { version: d.tag_name, url: asset ? asset.browser_download_url : d.html_url };
+    },
+  },
+];
+let updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+
+// 语义版本比较：1.4.0 < 1.4.10，非数字段按 0 处理
+function cmpVersion(a, b) {
+  const parse = v => String(v || '').replace(/^v/i, '').split(/[.+-]/).map(x => parseInt(x, 10) || 0);
+  const pa = parse(a), pb = parse(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+// 取单个源，6 秒超时，失败抛错
+async function fetchUpdateSource(src) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const res = await fetch(src.url, {
+      signal: ctl.signal,
+      cache: 'no-store',
+      headers: Object.assign({ Accept: 'application/json' }, src.headers || {}),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const info = src.parse(await res.json());
+    const version = String(info.version || '').replace(/^v/i, '');
+    if (!version) throw new Error('响应缺少版本号');
+    return { version, url: info.url || UPDATE_PAGE };
+  } catch (e) {
+    throw (e && e.name === 'AbortError') ? new Error('超时') : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function checkUpdate({ silent = true } = {}) {
+  const wasNewer = updateState.newer;
+  // 逐个源尝试，成功即记录；最终取所有可用源里的最高版本，
+  // 避免某个源更新滞后（如 version.json 未同步）导致漏报新版本。
+  const hits = [];
+  const errs = [];
+  for (const src of UPDATE_SOURCES) {
+    try { hits.push(Object.assign({ source: src.name }, await fetchUpdateSource(src))); }
+    catch (e) { errs.push(`${src.name}: ${(e && e.message) || e}`); }
+  }
+  if (hits.length) {
+    const best = hits.reduce((a, b) => (cmpVersion(b.version, a.version) > 0 ? b : a));
+    updateState = {
+      checked: true,
+      latest: best.version,
+      newer: cmpVersion(best.version, appInfoCache.version) > 0,
+      url: best.url,
+      error: '',
+      source: hits.map(h => h.source).join(' / '),
+    };
+  } else {
+    updateState = {
+      checked: true, latest: '', newer: false, url: '', source: '',
+      error: errs.length ? errs.join('；') : '无可用更新源',
+    };
+  }
+  renderUpdateState();
+  // 启动时的静默检查只在"首次发现新版本"时提示一次，避免每次打开都弹
+  if (silent && updateState.newer && !wasNewer) {
+    toast(`发现新版本 v${updateState.latest}，可在「关于」中查看下载地址`);
+  }
+  return updateState;
+}
+
+function renderUpdateState() {
+  const el = $('aboutUpdateState'); if (!el) return;
+  el.onclick = () => checkUpdate({ silent: false });
+  el.style.cursor = 'pointer';
+  if (!updateState.checked) { el.textContent = '检查中…'; el.style.color = '#999'; el.title = ''; return; }
+  if (updateState.error) { el.textContent = '检查失败（' + updateState.error + '）'; el.style.color = '#bbb'; el.title = '点击重试'; return; }
+  el.title = '来源：' + updateState.source;
+  if (updateState.newer) {
+    el.textContent = `发现 v${updateState.latest}`;
+    el.style.color = '#d4380d';
+    el.title = '点击复制下载链接（来源：' + updateState.source + '）';
+    el.onclick = copyUpdateLink;
+  } else {
+    el.textContent = '已是最新';
+    el.style.color = '#389e0d';
+    el.title = '点击重新检查（来源：' + updateState.source + '）';
+  }
+}
+
+function copyUpdateLink() {
+  const url = updateState.url || UPDATE_PAGE;
+  const done = () => toast('下载链接已复制，去浏览器打开即可');
+  const fail = () => toast(url);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(fail);
+  } else { fail(); }
+}
+
+async function manualCheckUpdate() {
+  const el = $('aboutUpdateState');
+  if (el) { el.textContent = '检查中…'; el.style.color = '#999'; }
+  updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+  await checkUpdate({ silent: false });
+}
 
 /* ===== 表头管理（数据列集中管理） ===== */
 let mgrColumnsCache = [];   // imported_columns
