@@ -1,22 +1,31 @@
 # 小马过河关键词管理器
 
-淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.3**。
+淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.4**。
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
 ## 下载
 
-Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
+Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
 
-**[⬇ xiaoma-keyword-manager_v1.4.3_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.3/xiaoma-keyword-manager_v1.4.3_windows-x64.exe)** · 6.5 MB
+**① 安装版**（推荐，自动建开始菜单快捷方式、可在「应用和功能」卸载）
+
+**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe)** · 2.5 MB
+
+**② 免安装版**（解压后双击运行，数据放在 exe 同级 `data/`）
+
+**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64.exe)** · 6.5 MB
 
 历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
 
 ```
-SHA256: eb26c25e445b89eaef11dc4ef6c8e0b419ee6a5292c0c5d12182d603effb9550
+免安装版 SHA256: 9c3f98437b10ac0f07a7bb5575dc27222ee054742994476ceec29cee50e1f16c
+安装包   SHA256: e31279060127158a0f8796d311634114caa090e8cc3d00a4b706a55d64786e35
 ```
 
-> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；**v1.4.3 起发现新版本可在「关于」里一键下载更新包到 `data/updates/`**，显示实时进度与保存路径，只下载不安装。
+> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；v1.4.3 起可一键下载更新包；**v1.4.4 起下载完成即可「立即安装」自动替换并重启**。
+
+安装版卸载时**只删程序，保留 `data/` 里的关键词数据**；要彻底清除需手动删掉安装目录。
 
 首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
 
@@ -98,7 +107,7 @@ cargo build --release
 发版流程：改版本号（`Cargo.toml` / `tauri.conf.json`）→ `cargo build --release` → 把 exe 放到 `releases/` → 推送标签。
 
 ```bash
-git tag v1.4.3 && git push origin v1.4.3
+git tag v1.4.4 && git push origin v1.4.4
 ```
 
 标签推送后由 `.github/workflows/release.yml` 自动完成两件事：创建 GitHub Release 并附加 `releases/` 下的 exe、同步仓库根目录的 `version.json`。

@@ -4794,7 +4794,10 @@ function buildUpdateSources() {
       url: `https://api.github.com/repos/${repo}/releases/latest`,
       headers: { Accept: 'application/vnd.github+json' },
       parse: d => {
-        const asset = (d.assets || []).find(a => /\.exe$/i.test(a.name || ''));
+        // 同一版本可能同时挂「绿色版 exe」和「安装包 setup.exe」，
+        // 程序只能替换自身，必须挑绿色版，不能拿安装包去覆盖 exe
+        const exes = (d.assets || []).filter(a => /\.exe$/i.test(a.name || ''));
+        const asset = exes.find(a => !/setup|install/i.test(a.name || '')) || exes[0];
         return {
           version: d.tag_name,
           url: asset ? asset.browser_download_url : d.html_url,
