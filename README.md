@@ -4,6 +4,18 @@
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
+## 下载
+
+Windows x64 免安装版，双击即可运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
+
+**[xiaoma-keyword-manager_v1.4.0_windows-x64.exe](releases/xiaoma-keyword-manager_v1.4.0_windows-x64.exe)** · 6.4 MB
+
+```
+SHA256: e75d53808aaad2681709ec36cc19d7c11a3cabb1d06b6f4d51138c5261da3a56
+```
+
+首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
+
 ## 界面预览
 
 **筛选工作台**（桌面版实机截图）— 关键词导入、筛选条件配置与三步引导式筛选：
