@@ -91,7 +91,24 @@ node scripts/e2e-test.js
 
 ## 已知限制
 
-- 当前维护者机器上 WebView2 Runtime 151 环境中，程序能启动并建立数据库，但窗口内容出现空白；该问题尚待使用 Rust 工具链重新构建后进一步定位。
+### WebView2 150+ 环境下的窗口白屏
+
+在 WebView2 Runtime 151 上实测：程序能正常启动并完成数据库初始化，但窗口内容空白。
+
+根因位于依赖链上游，而非本项目代码：
+
+- `webview2-com` 的 `wait_with_pump` 使用 `GetMessage` / `DispatchMessage` 这套 **Win32 消息泵**，它只派发窗口消息，不派发 COM 回调。COM STA 无法重入，`CreateCoreWebView2Environment` / `CreateCoreWebView2Controller` 的完成回调便永远无法投递。
+- x64 上原本大多"碰巧可用"，因为 WebView2 会借用窗口消息投递 RPC；WebView2 150+ 改变了投递方式后，问题变为确定性复现。
+- 另需注意：不要在 `setup()` 中同步调用 `WebviewWindowBuilder::build()`。窗口创建消息需由主线程事件循环处理，而 `setup()` 正阻塞主线程，此时拿到的 HWND 无效（WebView2 报 `0x80070578`）。
+
+跟踪与规避：
+
+- 上游 issue：[wry #1665](https://github.com/tauri-apps/wry/issues/1665)、[#1666](https://github.com/tauri-apps/wry/issues/1666)；修复方向是改用 `CoWaitForMultipleHandles(COWAIT_DISPATCH_CALLS | COWAIT_DISPATCH_WINDOW_MESSAGES)`。
+- 规避方式：使用 WebView2 Runtime 150 以下版本，或等待 wry 合并修复后升级依赖。
+- 本项目未内置 wry 补丁副本，以避免增加后续升级的维护成本。
+
+### 其他
+
 - 旧版 Electron 实现不再维护，仅保留在 Git 历史中。
 
 ## 许可证
