@@ -4,6 +4,20 @@
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
+## 下载
+
+Windows x64 免安装版，解压后双击运行（Win10/11 自带 WebView2 Runtime，老系统需先安装）：
+
+**[⬇ xiaoma-keyword-manager_v1.4.0_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.0/xiaoma-keyword-manager_v1.4.0_windows-x64.exe)** · 6.4 MB
+
+历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
+
+```
+SHA256: e75d53808aaad2681709ec36cc19d7c11a3cabb1d06b6f4d51138c5261da3a56
+```
+
+首次运行会在 exe 同级目录自动创建 `data/`（数据库与备份），整体拷贝该目录即可迁移数据。
+
 ## 界面预览
 
 **筛选工作台**（桌面版实机截图）— 关键词导入、筛选条件配置与三步引导式筛选：
@@ -29,6 +43,7 @@
 - 效果数据：点击率、收藏、加购、ROI 等报表字段回填，关键词长度分布图与 TOP 榜
 - 数据管理：一键备份/恢复、自动备份、自定义备份路径
 - 桌面集成：系统托盘常驻、开机自启、局域网多用户共享（默认关闭）
+- 更新检查：启动后静默检查新版本，`关于` 弹窗内可手动检查并复制下载链接（只提示，不自动下载、不覆盖程序）
 
 ## 技术架构
 
@@ -76,8 +91,26 @@ cargo build --release
 - 开发版数据目录：项目根目录 `data/`
 - 前端无需 `npm install` 或构建步骤，Tauri 在编译期嵌入 `public/`
 
-## 测试
+## 发布与更新检查
 
+发版流程：改版本号（`Cargo.toml` / `tauri.conf.json`）→ `cargo build --release` → 把 exe 放到 `releases/` → 推送标签。
+
+```bash
+git tag v1.4.1 && git push origin v1.4.1
+```
+
+标签推送后由 `.github/workflows/release.yml` 自动完成两件事：创建 GitHub Release 并附加 `releases/` 下的 exe、同步仓库根目录的 `version.json`。
+
+应用侧的更新检查在 `public/index.html`（`checkUpdate`），**双源**读取，任一可用即可：
+
+| 顺序 | 来源 | 说明 |
+| --- | --- | --- |
+| 1 | `raw.githubusercontent.com/.../main/version.json` | 主源，CDN 直出、无鉴权、无速率限制 |
+| 2 | `api.github.com/.../releases/latest` | 备用源，部分网络或系统代理会把该域名拦成 403 |
+
+两源都会请求并取其中**最高版本**，避免 `version.json` 同步滞后导致漏报。失败时静默（启动检查不打扰，`关于` 内显示具体错误并可点重试），不自动下载、不覆盖程序，发现新版本只提示并复制下载链接。
+
+## 测试
 `scripts/` 下的测试通过 CDP 连接运行中的窗口：
 
 ```bash
