@@ -898,13 +898,12 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         <div style="display:flex;justify-content:space-between;padding:2px 0">
           <span style="color:#999">问题反馈</span><b>zhen1hua@qq.com</b>
         </div>
-        <div style="display:flex;justify-content:space-between;border-top:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">更新地址</span>
-          <b style="cursor:pointer;color:var(--primary)" onclick="navigator.clipboard.writeText('https://wwapl.lanzout.com/b02z35suid');toast('链接已复制，去浏览器打开')" title="点击复制链接">https://wwapl.lanzout.com/b02z35suid</b>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:2px 0">
-          <span style="color:#999">下载密码</span>
-          <b style="cursor:pointer" onclick="navigator.clipboard.writeText('cv72');toast('密码已复制')" title="点击复制密码">cv72</b>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #f5f5f5;padding:4px 0">
+          <span style="color:#999;flex:none">更新地址</span>
+          <span style="display:flex;align-items:center;gap:6px;min-width:0">
+            <b id="aboutUpdateUrl" style="cursor:pointer;color:var(--primary);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="点击复制链接"></b>
+            <span id="aboutUpdateSrcBtn" style="cursor:pointer;color:#999;font-size:12px;flex:none" title="修改更新源">⚙</span>
+          </span>
         </div>
       </div>
       <div style="border-top:1px solid #eee;margin-top:14px;padding-top:10px">
@@ -4690,7 +4689,7 @@ async function loadAppInfo() {
   if ($('aboutVer2')) $('aboutVer2').textContent = appInfoCache.version;
   if ($('aboutAppName')) $('aboutAppName').textContent = appInfoCache.name;
 }
-function showAbout() { renderChangelog(); $('aboutMask').classList.add('show'); if (!updateState.checked) checkUpdate({ silent: true }); }
+function showAbout() { renderChangelog(); renderUpdateAddr(); $('aboutMask').classList.add('show'); if (!updateState.checked) checkUpdate({ silent: true }); }
 function hideAbout() { $('aboutMask').classList.remove('show'); }
 function showHelp() { $('helpMask').classList.add('show'); }
 function hideHelp() { $('helpMask').classList.remove('show'); }
@@ -4699,24 +4698,49 @@ function hideHelp() { $('helpMask').classList.remove('show'); }
    只做检测与提示，不自动下载、不覆盖程序：发现新版本时点一下复制下载链接。
    双源：部分网络环境（含系统代理策略）会把 api.github.com 拦成 403，
    而 raw.githubusercontent.com 仍可达，故以仓库根目录的 version.json 为主源，
-   Releases API 作为备用源，任一成功即采用。 */
-const UPDATE_PAGE = 'https://github.com/zhen1hua/xiaoma-keyword-manager/releases/latest';
-const UPDATE_SOURCES = [
-  {
-    name: 'version.json',
-    url: 'https://raw.githubusercontent.com/zhen1hua/xiaoma-keyword-manager/main/version.json',
-    parse: d => ({ version: d.version, url: d.download_url || d.page_url }),
-  },
-  {
-    name: 'Releases API',
-    url: 'https://api.github.com/repos/zhen1hua/xiaoma-keyword-manager/releases/latest',
-    headers: { Accept: 'application/vnd.github+json' },
-    parse: d => {
-      const asset = (d.assets || []).find(a => /\.exe$/i.test(a.name || ''));
-      return { version: d.tag_name, url: asset ? asset.browser_download_url : d.html_url };
+   Releases API 作为备用源，任一成功即采用。
+   更新源可在「关于 → 更新地址 ⚙」中改指到自己的 fork/镜像，默认指向官方仓库。 */
+const UPDATE_REPO_KEY = 'app_update_repo';
+const DEFAULT_UPDATE_REPO = 'zhen1hua/xiaoma-keyword-manager';
+
+// 允许直接粘贴 GitHub 链接或带 .git 的写法，统一收敛成 owner/repo
+function normalizeRepo(v) {
+  let s = String(v || '').trim();
+  s = s.replace(/^https?:\/\/(www\.)?github\.com\//i, '');
+  s = s.replace(/\.git$/i, '').replace(/\/+$/, '');
+  const m = s.match(/^([\w.-]+)\/([\w.-]+)$/);
+  return m ? `${m[1]}/${m[2]}` : '';
+}
+
+function getUpdateRepo() {
+  let saved = '';
+  try { saved = localStorage.getItem(UPDATE_REPO_KEY) || ''; } catch (e) { saved = ''; }
+  return normalizeRepo(saved) || DEFAULT_UPDATE_REPO;
+}
+
+function getUpdatePage() {
+  return `https://github.com/${getUpdateRepo()}/releases/latest`;
+}
+
+function buildUpdateSources() {
+  const repo = getUpdateRepo();
+  return [
+    {
+      name: 'version.json',
+      url: `https://raw.githubusercontent.com/${repo}/main/version.json`,
+      parse: d => ({ version: d.version, url: d.download_url || d.page_url }),
     },
-  },
-];
+    {
+      name: 'Releases API',
+      url: `https://api.github.com/repos/${repo}/releases/latest`,
+      headers: { Accept: 'application/vnd.github+json' },
+      parse: d => {
+        const asset = (d.assets || []).find(a => /\.exe$/i.test(a.name || ''));
+        return { version: d.tag_name, url: asset ? asset.browser_download_url : d.html_url };
+      },
+    },
+  ];
+}
 let updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
 
 // 语义版本比较：1.4.0 < 1.4.10，非数字段按 0 处理
@@ -4744,7 +4768,7 @@ async function fetchUpdateSource(src) {
     const info = src.parse(await res.json());
     const version = String(info.version || '').replace(/^v/i, '');
     if (!version) throw new Error('响应缺少版本号');
-    return { version, url: info.url || UPDATE_PAGE };
+    return { version, url: info.url || getUpdatePage() };
   } catch (e) {
     throw (e && e.name === 'AbortError') ? new Error('超时') : e;
   } finally {
@@ -4758,7 +4782,7 @@ async function checkUpdate({ silent = true } = {}) {
   // 避免某个源更新滞后（如 version.json 未同步）导致漏报新版本。
   const hits = [];
   const errs = [];
-  for (const src of UPDATE_SOURCES) {
+  for (const src of buildUpdateSources()) {
     try { hits.push(Object.assign({ source: src.name }, await fetchUpdateSource(src))); }
     catch (e) { errs.push(`${src.name}: ${(e && e.message) || e}`); }
   }
@@ -4791,7 +4815,12 @@ function renderUpdateState() {
   el.onclick = () => checkUpdate({ silent: false });
   el.style.cursor = 'pointer';
   if (!updateState.checked) { el.textContent = '检查中…'; el.style.color = '#999'; el.title = ''; return; }
-  if (updateState.error) { el.textContent = '检查失败（' + updateState.error + '）'; el.style.color = '#bbb'; el.title = '点击重试'; return; }
+  if (updateState.error) {
+    el.textContent = '检查失败';
+    el.style.color = '#bbb';
+    el.title = updateState.error + '｜点击重试';
+    return;
+  }
   el.title = '来源：' + updateState.source;
   if (updateState.newer) {
     el.textContent = `发现 v${updateState.latest}`;
@@ -4806,12 +4835,48 @@ function renderUpdateState() {
 }
 
 function copyUpdateLink() {
-  const url = updateState.url || UPDATE_PAGE;
+  const url = updateState.url || getUpdatePage();
   const done = () => toast('下载链接已复制，去浏览器打开即可');
   const fail = () => toast(url);
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(url).then(done).catch(fail);
   } else { fail(); }
+}
+
+// 「关于」里的更新地址：显示为可点击复制，⚙ 可改更新源仓库
+function renderUpdateAddr() {
+  const el = $('aboutUpdateUrl'); if (!el) return;
+  const page = getUpdatePage();
+  el.textContent = page;
+  el.title = '点击复制链接（源：' + getUpdateRepo() + '）';
+  el.onclick = () => {
+    const done = () => toast('更新地址已复制，去浏览器打开即可');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(page).then(done).catch(() => toast(page));
+    } else { toast(page); }
+  };
+  const btn = $('aboutUpdateSrcBtn');
+  if (btn) btn.onclick = editUpdateRepo;
+}
+
+// 修改更新源：只接受 owner/repo（可直接粘贴 GitHub 链接），留空恢复默认
+function editUpdateRepo() {
+  showInputDialog('更新源仓库（owner/repo，留空恢复默认 GitHub 官方仓库）',
+    DEFAULT_UPDATE_REPO, getUpdateRepo(), val => {
+      const repo = normalizeRepo(val);
+      if (!repo) {
+        if (String(val || '').trim()) { toast('格式不对，应为 owner/repo'); return; }
+        try { localStorage.removeItem(UPDATE_REPO_KEY); } catch (e) {}
+        toast('已恢复默认更新源');
+      } else {
+        try { localStorage.setItem(UPDATE_REPO_KEY, repo); } catch (e) {}
+        toast('更新源已设为 ' + repo);
+      }
+      updateState = { checked: false, latest: '', newer: false, url: '', error: '', source: '' };
+      renderUpdateAddr();
+      renderUpdateState();
+      checkUpdate({ silent: true });
+    });
 }
 
 async function manualCheckUpdate() {
