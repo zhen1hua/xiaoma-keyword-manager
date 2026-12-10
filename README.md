@@ -33,15 +33,15 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 
 **筛选工作台**（桌面版实机截图）— 关键词导入、筛选条件配置与三步引导式筛选：
 
-![筛选工作台](screenshots/01-main-window.png)
+![筛选工作台](docs/screenshots/01-main-window.png)
 
 **已入库关键词** — 多词库管理、批量操作与导出：
 
-![已入库关键词](screenshots/02-keyword-library.png)
+![已入库关键词](docs/screenshots/02-keyword-library.png)
 
 **备份恢复与局域网共享** — 自动备份策略、手动备份/恢复与多用户访问设置：
 
-![备份与局域网共享](screenshots/03-backup-and-lan.png)
+![备份与局域网共享](docs/screenshots/03-backup-and-lan.png)
 
 > 说明：第一张是桌面版在本机运行的实机截图（空库首次启动状态）；后两张取自同一份前端页面在浏览器中的渲染结果，与桌面版共用同一套代码，功能一致。
 
@@ -75,6 +75,9 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 │   ├── index.html
 │   └── help.html
 ├── scripts/                 # 基于 CDP 的端到端/冒烟/单元测试脚本
+├── docs/                    # 文档与界面截图
+│   ├── B站宣传稿.md
+│   └── screenshots/         # README 界面预览引用的图片
 ├── tauri-app/
 │   ├── src-tauri/
 │   │   ├── src/             # Rust 后端模块
@@ -84,6 +87,10 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 │   │   └── Cargo.toml
 │   ├── scripts/             # 诊断与图标生成脚本
 │   └── 构建release.bat      # Windows 下的 release 构建脚本（需按本机 Cargo 路径修改）
+├── data/                    # 运行时数据（数据库与每日备份，迁移软件时整体拷贝）
+├── _archive/                # 历史归档（不参与构建）
+│   ├── electron-v1.2/       # 旧版 Electron 实现（已被 Tauri 版取代）
+│   └── dist-data-backup/    # Electron 时代的数据快照
 └── README.md
 ```
 
