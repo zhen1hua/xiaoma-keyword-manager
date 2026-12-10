@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicegram/nicegram-tauri/refs/heads/dev/crates/tauri-config-schema/schema.json",
   "productName": "小马过河关键词管理器",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "identifier": "com.xiaoma.keyword-filter",
   "build": {
     "frontendDist": "../../public",
