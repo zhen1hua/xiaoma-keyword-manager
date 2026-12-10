@@ -26,6 +26,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny_http = "0.12"
 chrono = "0.4"
+# 云端同步（模块2）：统一抽象 PostgreSQL / MySQL。default-features=false 避免带入不需要的 sqlite/macros
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "mysql"] }
+tokio = { version = "1", features = ["time"] }
+# SQLPub REST 网关（API Key 鉴权路线）；rustls 避免系统 TLS 依赖
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [profile.dev]
 incremental = true
