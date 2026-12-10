@@ -135,6 +135,50 @@ pub async fn restore_db(state: State<'_, AppState>, app: AppHandle) -> Result<Va
     }
 }
 
+/// 立即执行一次双向同步：凭据从本地读取，前端不传明文
+#[tauri::command]
+pub async fn sync_now(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    let db = state.db.clone();
+    let data_dir = state.data_dir.clone();
+
+    // 同步读取配置/水位线，拿完立即释放 Mutex，绝不跨越 await
+    let (creds, device_id, last_pull) = tauri::async_runtime::spawn_blocking(move || {
+        let conn = db.conn.lock().map_err(|e| e.to_string())?;
+        let creds = crate::sync::connection_credentials(&conn)?;
+        let cfg = crate::sync::get_config(&conn)?;
+        let dev = cfg["deviceId"].as_str().unwrap_or("default").to_string();
+        let last = crate::sync::last_pull_at(&conn);
+        Ok::<_, String>((creds, dev, last))
+    }).await.map_err(|e| e.to_string())??;
+
+    let report = crate::sync_engine::sync_once(&data_dir, &creds, &device_id, last_pull).await?;
+    let payload = report.to_json();
+    // 通知前端：同步完成，把云端 KV 回填到 localStorage 并按需刷新界面
+    let _ = app.emit("sync-done", payload.clone());
+    Ok(payload)
+}
+
+/// 云端连接测试：从本地配置读取凭据（前端不传口令），异步探测远端数据库
+#[tauri::command]
+pub async fn sync_test_connection(state: State<'_, AppState>) -> Result<Value, String> {
+    let db = state.db.clone();
+    // 同步读取凭据与设备 ID（拿完立刻释放 Mutex，不跨 await）
+    let (creds, user_id) = tauri::async_runtime::spawn_blocking(move || {
+        let conn = db.conn.lock().map_err(|e| e.to_string())?;
+        let creds = crate::sync::connection_credentials(&conn)?;
+        let cfg = crate::sync::get_config(&conn)?;
+        let uid = cfg["deviceId"].as_str().unwrap_or("default").to_string();
+        Ok::<_, String>((creds, uid))
+    }).await.map_err(|e| e.to_string())??;
+
+    // 真正建连是异步网络 I/O，不阻塞主线程
+    // REST 网关（API Key）走 HTTP API；其余走数据库协议直连
+    if creds["authMode"].as_str().unwrap_or("") == crate::sync::AUTH_SQLPUB_API {
+        return crate::sync_cloud::gateway_test_connection(&creds).await;
+    }
+    crate::sync_cloud::test_connection(creds, user_id).await
+}
+
 /// 局域网共享开关：对应 electronAPI.lanToggle
 #[tauri::command]
 pub async fn lan_toggle(state: State<'_, AppState>, enable: bool) -> Result<Value, String> {

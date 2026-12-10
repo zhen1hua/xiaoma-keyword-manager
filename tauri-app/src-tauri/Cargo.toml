@@ -1,6 +1,6 @@
 [package]
 name = "keyword-filter"
-version = "1.4.4"
+version = "1.4.5"
 description = "小马过河关键词管理器 - 淘宝直通车推广关键词筛选工具"
 authors = ["xiaoma"]
 edition = "2021"
@@ -26,9 +26,19 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny_http = "0.12"
 chrono = "0.4"
+# 云端同步（模块2）：统一抽象 PostgreSQL / MySQL。default-features=false 避免带入不需要的 sqlite/macros
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "mysql"] }
+tokio = { version = "1", features = ["time"] }
+# SQLPub REST 网关（API Key 鉴权路线）；rustls 避免系统 TLS 依赖
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 [profile.dev]
 incremental = true
+# v1.4.4：debug 产物体积治理。默认 debug = true 带完整调试信息
+#   → staticlib 的 keyword_filter_lib.lib 单个 982,503,808 字节（0.92GB）；
+#   一天重建十几次，每次往 D 盘回收站扔近 1GB（D 盘因此少了 33GB）。
+#   line-tables-only 保留行号表（panic 仍能定位到行），砍掉变量/类型调试信息。
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1

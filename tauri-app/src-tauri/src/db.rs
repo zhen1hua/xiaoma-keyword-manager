@@ -169,6 +169,10 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_exkw_lib ON excluded_keywords(library);
         "#).map_err(|e| format!("建表失败: {}", e))?;
 
+        // 云端同步元数据表 + 变更捕获触发器（模块1：本地侧基础设施）
+        // 幂等操作，已有库升级时会自动补齐新表与触发器
+        crate::sync::init_sync_schema(&conn)?;
+
         // 效果数据表新增列迁移（直通车报表扩展字段，旧库升级时补充列，已存在则忽略）
         let _ = conn.execute("ALTER TABLE effect_data ADD COLUMN click_rate REAL DEFAULT 0", []);
         let _ = conn.execute("ALTER TABLE effect_data ADD COLUMN cpm REAL DEFAULT 0", []);
@@ -1603,7 +1607,35 @@ impl Db {
             "effect:import" | "effect:list" | "effect:stats" | "effect:clear" => self.api_effect(action, p),
             "backup:list" | "backup:delete" | "backup:restore" | "backup:now" => self.api_backup(action, p),
             "trash:list" | "trash:restore" | "trash:delete" | "trash:clear" => self.api_trash(action, p),
+            "sync:config:get" | "sync:config:set" | "sync:status"
+            | "sync:kv:set" | "sync:kv:get" | "sync:kv:delete" | "sync:kv:export" | "sync:kv:export_state" => self.api_sync(action, p),
             _ => Err(format!("未知操作: {}", action)),
+        }
+    }
+
+    /// 云端同步：配置与本地基础设施 API（模块1）
+    fn api_sync(&self, action: &str, p: &Value) -> Result<Value, String> {
+        let conn = self.conn.lock().map_err(|e| format!("数据库锁失败: {}", e))?;
+        match action {
+            "sync:config:get" => crate::sync::get_config(&conn),
+            "sync:config:set" => crate::sync::save_config(&conn, p),
+            "sync:status" => crate::sync::status(&conn),
+            "sync:kv:set" => {
+                let key = p.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                let value = p.get("value").and_then(|v| v.as_str()).unwrap_or("");
+                crate::sync::kv_set(&conn, key, value, false)
+            }
+            "sync:kv:get" => {
+                let key = p.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                Ok(json!({ "value": crate::sync::kv_get(&conn, key)? }))
+            }
+            "sync:kv:delete" => {
+                let key = p.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                crate::sync::kv_delete(&conn, key)
+            }
+            "sync:kv:export" => crate::sync::kv_export(&conn),
+            "sync:kv:export_state" => crate::sync::kv_export_state(&conn),
+            _ => Err(format!("未知同步操作: {}", action)),
         }
     }
 

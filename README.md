@@ -1,6 +1,6 @@
 # 小马过河关键词管理器
 
-淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.4**。
+淘宝直通车推广关键词的筛选与管理桌面工具，当前版本 **v1.4.5**。
 
 软件从 Electron 架构迁移而来，目前仅维护 **Tauri 2 + Rust** 版本；前端是单文件 HTML，通过注入 `electronAPI` 兼容层复用原有页面代码。
 
@@ -10,20 +10,20 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 
 **① 安装版**（推荐，自动建开始菜单快捷方式、可在「应用和功能」卸载）
 
-**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64_setup.exe)** · 2.5 MB
+**[⬇ xiaoma-keyword-manager_v1.4.5_windows-x64_setup.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.5/xiaoma-keyword-manager_v1.4.5_windows-x64_setup.exe)** · 3.3 MB
 
 **② 免安装版**（解压后双击运行，数据放在 exe 同级 `data/`）
 
-**[⬇ xiaoma-keyword-manager_v1.4.4_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.4/xiaoma-keyword-manager_v1.4.4_windows-x64.exe)** · 6.5 MB
+**[⬇ xiaoma-keyword-manager_v1.4.5_windows-x64.exe](https://github.com/zhen1hua/xiaoma-keyword-manager/releases/download/v1.4.5/xiaoma-keyword-manager_v1.4.5_windows-x64.exe)** · 8.5 MB
 
 历史版本见 [Releases](https://github.com/zhen1hua/xiaoma-keyword-manager/releases)。
 
 ```
-免安装版 SHA256: 9c3f98437b10ac0f07a7bb5575dc27222ee054742994476ceec29cee50e1f16c
-安装包   SHA256: e31279060127158a0f8796d311634114caa090e8cc3d00a4b706a55d64786e35
+免安装版 SHA256: bfaed07ba92f97df1d55967103562080a69170b4a21fa09f3d96928f932a173f
+安装包   SHA256: e1e36cdb2e9cafad94f67e550e6931af3d6f03578e01a514028a799fad522761
 ```
 
-> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；v1.4.3 起可一键下载更新包；**v1.4.4 起下载完成即可「立即安装」自动替换并重启**。
+> v1.4.1 起程序内置更新检查；v1.4.2 起更新源指向 GitHub 且可自行配置；v1.4.3 起可一键下载更新包；v1.4.4 起下载完成即可「立即安装」自动替换并重启；**v1.4.5 起支持 MySQL / PostgreSQL 云端双向同步，模板与设置跨设备自动回填**。
 
 安装版卸载时**只删程序，保留 `data/` 里的关键词数据**；要彻底清除需手动删掉安装目录。
 
@@ -55,6 +55,23 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 - 数据管理：一键备份/恢复、自动备份、自定义备份路径
 - 桌面集成：系统托盘常驻、开机自启、局域网多用户共享（默认关闭）
 - 更新检查、下载与安装：启动后静默检查新版本，`关于` 弹窗内可手动检查、一键下载更新包到 `data/updates/`（带进度与路径），并可直接「立即安装」自动替换程序并重启
+- 云端同步（v1.4.5 起）：自备 MySQL / PostgreSQL，模板与个人设置跨设备双向同步
+
+## 云端同步（v1.4.5 起）
+
+不绑定服务商，**数据库自备**：在 `设置 → 云端同步` 填连接信息即可，支持 MySQL 与 PostgreSQL，两种接入方式二选一：
+
+| 方式 | 填写内容 | 说明 |
+| --- | --- | --- |
+| 账号直连 | 地址、端口、库名、账号、密码 | 数据库需公网或本机/内网可达 |
+| API Key | 网关地址 + API Key | 面向 SQLPub 这类 REST 网关（`/query`、`/execute`），适合不允许直连数据库的场景 |
+
+**同步范围**：所有个人设置、词库与筛选等业务数据、指标模板 / 表头模板 / 向导模板。
+**同步方式**：多设备双向自动同步（按配置间隔、启动后首轮、退出前各同步一次），面板也可手动「立即同步」。
+**冲突策略**：后写覆盖（按时间戳比较，保留更新的那份），处理结果写入同步日志。
+**安全**：连接凭据只保存在本机 `settings`，不回传前端、不进入同步队列，错误信息脱敏；**首次同步前强制做一次本地备份**。
+
+数据落在云端自建的 `kwf_cloud_*` 表，按用户身份隔离，多台设备共用一个数据库即可互通。
 
 ## 技术架构
 
@@ -65,6 +82,7 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 | 数据库 | SQLite（rusqlite，bundled），FTS5 trigram 全文检索 |
 | 文件解析 | calamine（Excel） |
 | 局域网 | tiny_http，内嵌前端页面，默认端口 3456 |
+| 云端同步 | sqlx（PostgreSQL / MySQL 直连）+ reqwest（SQLPub REST 网关），LWW 冲突策略 |
 | 前端 | `public/index.html`、`public/help.html`，原生 JS 单文件，无构建步骤 |
 | 兼容层 | 启动时注入 `electronAPI` shim，将调用映射到 Tauri `invoke` 命令 |
 
@@ -75,9 +93,12 @@ Windows x64，两种装法功能完全一致（Win10/11 自带 WebView2 Runtime�
 │   ├── index.html
 │   └── help.html
 ├── scripts/                 # 基于 CDP 的端到端/冒烟/单元测试脚本
+├── screenshots/             # README 界面预览图片
+├── releases/                # 发版用的可执行文件（推送 v* 标签时由 CI 上传到 Release）
+├── version.json             # 更新检查主源（CI 在发版时自动回写版本与大小）
 ├── tauri-app/
 │   ├── src-tauri/
-│   │   ├── src/             # Rust 后端模块
+│   │   ├── src/             # Rust 后端模块（含 sync / sync_cloud / sync_engine 云端同步）
 │   │   ├── capabilities/    # Tauri 权限配置
 │   │   ├── icons/           # 应用与托盘图标
 │   │   ├── tauri.conf.json  # 应用配置（frontendDist 指向 ../../public）
@@ -104,10 +125,10 @@ cargo build --release
 
 ## 发布与更新检查
 
-发版流程：改版本号（`Cargo.toml` / `tauri.conf.json`）→ `cargo build --release` → 把 exe 放到 `releases/` → 推送标签。
+发版流程：改版本号（`Cargo.toml` / `tauri.conf.json` / 前端关于页）→ `cargo build --release` 与 `cargo tauri build --bundles nsis` → 把两个 exe 改名放到 `releases/` → 更新 `version.json` 的版本与说明 → 推送 main → 推送标签。
 
 ```bash
-git tag v1.4.4 && git push origin v1.4.4
+git tag v1.4.5 && git push origin v1.4.5
 ```
 
 标签推送后由 `.github/workflows/release.yml` 自动完成两件事：创建 GitHub Release 并附加 `releases/` 下的 exe、同步仓库根目录的 `version.json`。

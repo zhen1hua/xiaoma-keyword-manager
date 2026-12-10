@@ -691,6 +691,75 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
         </div>
       </div>
     </div>
+    <div class="card" style="max-width:560px" id="cloudSyncCard">
+      <div class="card-title">☁️ 云端同步（MySQL / PostgreSQL）</div>
+      <div style="font-size:13px;color:#666;line-height:1.8;margin-bottom:14px">
+        把本机的设置、数据与模板同步到你自己的数据库，多台设备填同一账号即可互相同步。<br>
+        <b style="color:#faad14">冲突按"后写覆盖"处理并记入日志；连接口令只保存在本机，不会上传到云端。</b>
+      </div>
+      <div id="cloudSyncBrowserNote" style="display:none;font-size:13px;color:#999;padding:10px 0">
+        当前为浏览器访问模式，云端同步请在桌面版中配置。
+      </div>
+      <div id="cloudSyncControls">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" id="cloudEnabledChk" onchange="onCloudEnabledChange()"> 启用云端同步
+          </label>
+          <label for="cloudDbType">数据库：</label>
+          <select id="cloudDbType" onchange="onCloudDbTypeChange()" style="padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+            <option value="postgres">PostgreSQL</option>
+            <option value="mysql">MySQL</option>
+          </select>
+          <label for="cloudAuthMode">鉴权：</label>
+          <select id="cloudAuthMode" onchange="onCloudAuthModeChange()" style="padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+            <option value="password">账号密码</option>
+            <option value="api_key">API Key（当口令直连）</option>
+            <option value="sqlpub_api">SQLPub API Key（REST 网关）</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label for="cloudHost" id="cloudHostLabel" style="width:70px">地址：</label>
+          <input type="text" id="cloudHost" placeholder="数据库服务器地址"
+                 style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+          <label for="cloudPort" style="width:36px">端口：</label>
+          <input type="number" id="cloudPort" min="1" max="65535" value="5432"
+                 style="width:80px;padding:5px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label for="cloudDatabase" style="width:70px">数据库：</label>
+          <input type="text" id="cloudDatabase" placeholder="数据库名"
+                 style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label for="cloudUsername" id="cloudUserLabel" style="width:70px">用户名：</label>
+          <input type="text" id="cloudUsername" placeholder="数据库用户名"
+                 style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label for="cloudSecret" id="cloudSecretLabel" style="width:70px">密码：</label>
+          <input type="password" id="cloudSecret" placeholder="留空表示不修改已保存的凭据"
+                 style="flex:1;min-width:180px;padding:5px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+          <span id="cloudSecretSet" style="font-size:12px;color:#999"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;font-size:13px;color:#666">
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+            <input type="checkbox" id="cloudAutoSyncChk" checked> 自动同步（启动时 + 定时 + 退出前）
+          </label>
+          <label for="cloudInterval">间隔：</label>
+          <input type="number" id="cloudInterval" min="1" max="1440" value="5"
+                 style="width:70px;padding:4px 8px;border:1px solid #d9d9d9;border-radius:4px;font-size:13px">
+          <span style="color:#999;font-size:12px">分钟</span>
+        </div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="saveCloudConfig()" style="min-width:110px">💾 保存配置</button>
+          <button class="btn btn-outline" onclick="testCloudConnection()" style="min-width:110px">🔌 测试连接</button>
+          <button class="btn btn-outline" onclick="syncNowManual()" style="min-width:110px">🔄 立即同步</button>
+        </div>
+        <div id="cloudSyncStatus" style="font-size:12px;color:#888;line-height:1.7;border-top:1px dashed #e8e8e8;padding-top:10px">
+          尚未加载同步状态
+        </div>
+      </div>
+    </div>
     <div class="card" style="max-width:560px" id="lanCard">
       <div class="card-title">局域网共享</div>
       <div style="font-size:13px;color:#666;line-height:1.8;margin-bottom:16px">
@@ -879,14 +948,14 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       <div style="text-align:center;margin-bottom:18px">
         <div style="font-size:40px;margin-bottom:8px">🗂️</div>
         <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">小马过河关键词管理器</div>
-        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.4</span></div>
+        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.5</span></div>
       </div>
       <div style="font-size:13px;color:#555;line-height:2.2">
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">软件名称</span><b id="aboutName">小马过河关键词管理器</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.4</b>
+          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.5</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">最新版本</span><b id="aboutUpdateState" style="font-weight:600;color:#999;cursor:pointer" title="点击检查更新">未检查</b>
@@ -1204,7 +1273,7 @@ function switchTab(name) {
   if (name === 'charts') loadCharts();
   if (name === 'effect') loadEffect(1);
   if (name === 'headers-mgr') { loadHeaderMgr(); loadHeaders(); }
-  if (name === 'backup') { loadBackupSettings(); loadBackupList(); }
+  if (name === 'backup') { loadBackupSettings(); loadBackupList(); loadCloudConfig(); }
   if (name === 'trash') loadTrash(1);
 }
 // 侧栏分组折叠/展开（数据管理默认折叠，状态持久化）
@@ -2402,6 +2471,7 @@ function ctxCopyWord() {
 }
 // 事件委托：工作台表格右键
 document.addEventListener('DOMContentLoaded', () => {
+  initCloudSyncUI();
   const wb = $('workBody');
   if (wb) wb.addEventListener('contextmenu', e => {
     const tr = e.target.closest('tr');
@@ -4456,6 +4526,251 @@ function resetBackupPath() {
   if ($('backupPathInput')) $('backupPathInput').value = '';
   toast('已恢复默认路径，点击「保存设置」生效');
 }
+/* ===== 云端同步（MySQL / PostgreSQL）===== */
+function cloudDefaultPort() {
+  return ($('cloudDbType') && $('cloudDbType').value === 'mysql') ? 3306 : 5432;
+}
+// 云端同步范围内的 localStorage 键前缀（与后端 sync.rs KV_PREFIXES 保持一致）
+const CLOUD_KV_PREFIXES = [
+  'kwf_metric_tpls_', 'kwf_col_tpl_', 'kwf_wizard_templates', 'kwf_wizard_workbench',
+  'kwf_wizard_memory', 'kwf_filter_state_', 'kwf_metrics_', 'kwf_metric_vals_',
+  'kwf_cols_', 'kwf_colw_', 'app_theme', 'app_custom_color', 'kw_ctx_menu_cfg'
+];
+function isCloudSyncedKey(k) {
+  return CLOUD_KV_PREFIXES.some(p => k === p || k.startsWith(p));
+}
+// 拦截 localStorage.setItem：模板/设置改动后自动镜像到云端同步表。
+// 只 patch 一次；镜像失败不影响本地功能（本地 setItem 永远先执行）。
+let _cloudKvMirrorTimer = {};
+// 回填云端值时置 true：patch 只写本地、不再反向镜像，避免回环与时间戳被刷新
+window.__cloudApplying = false;
+function patchLocalStorageForCloudSync() {
+  if (!IS_ELECTRON || window.__cloudKvPatched) return;
+  window.__cloudKvPatched = true;
+  const origSet = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    origSet.call(this, key, value); // 本地写入优先，绝不因镜像失败影响本地
+    if (isCloudSyncedKey(key) && !window.__cloudApplying) {
+      // 本机修改即刻记录时间戳（秒），作为 LWW 基准，防止同步时被云端旧值覆盖
+      localStorage.setItem('__kvts_' + key, String(Math.floor(Date.now() / 1000)));
+      clearTimeout(_cloudKvMirrorTimer[key]);
+      _cloudKvMirrorTimer[key] = setTimeout(async () => {
+        try { await API('sync:kv:set', { key, value: String(value) }); } catch (e) { console.warn('KV 镜像失败:', key, e); }
+      }, 600);
+    }
+  };
+  // 删除模板时用墓碑同步，避免云端旧值在换机后复活
+  const origRemove = Storage.prototype.removeItem;
+  Storage.prototype.removeItem = function (key) {
+    origRemove.call(this, key);
+    if (isCloudSyncedKey(key) && !window.__cloudApplying) {
+      localStorage.removeItem('__kvts_' + key); // 同步清理 LWW 基准，避免重建时误判
+      clearTimeout(_cloudKvMirrorTimer[key]);
+      _cloudKvMirrorTimer[key] = setTimeout(async () => {
+        try { await API('sync:kv:delete', { key }); } catch (e) { console.warn('KV 删除镜像失败:', key, e); }
+      }, 600);
+    }
+  };
+}
+
+// ===== 云端 KV 回填到 localStorage（模板/设置跨设备恢复的核心闭环）=====
+// 关键：回填前先把本机待镜像的写入 flush 掉，避免用云端旧值覆盖本机尚未推送的新改动。
+async function flushCloudKvMirrors() {
+  for (const key of Object.keys(_cloudKvMirrorTimer)) {
+    clearTimeout(_cloudKvMirrorTimer[key]);
+    const value = localStorage.getItem(key);
+    try {
+      if (value === null) await API('sync:kv:delete', { key });
+      else await API('sync:kv:set', { key, value });
+    } catch (e) { console.warn('KV flush 失败:', key, e); }
+    delete _cloudKvMirrorTimer[key];
+  }
+}
+// 回填结果：{ applied: n, removed: n }；changed = applied + removed > 0
+async function applyCloudKv() {
+  if (!IS_ELECTRON) return { applied: 0, removed: 0, changed: false };
+  try {
+    await flushCloudKvMirrors();
+    const state = await API('sync:kv:export_state', {});
+    const items = state.items || {};
+    const deletedKeys = state.deletedKeys || [];
+    let applied = 0, removed = 0;
+
+    window.__cloudApplying = true;
+    try {
+      // 1) 墓碑：云端已删除的键，本机必须移除，防止换机后旧模板复活
+      for (const key of deletedKeys) {
+        if (localStorage.getItem(key) !== null) {
+          localStorage.removeItem(key);
+          removed++;
+        }
+      }
+      // 2) 有效项：仅当云端时间 > 本机镜像时间才回填（LWW，避免云端旧值覆盖本机新值）
+      for (const key of Object.keys(items)) {
+        const item = items[key];
+        const cloudTs = Number(item.updatedAt) || 0;
+        const localTs = Number(localStorage.getItem('__kvts_' + key) || 0);
+        const localVal = localStorage.getItem(key);
+        if (cloudTs > localTs || localVal === null) {
+          if (localVal !== item.value) {
+            localStorage.setItem(key, item.value);
+            applied++;
+          }
+          localStorage.setItem('__kvts_' + key, String(cloudTs));
+        }
+      }
+    } finally {
+      window.__cloudApplying = false;
+    }
+    return { applied, removed, changed: applied + removed > 0 };
+  } catch (e) {
+    console.warn('云端 KV 回填失败:', e);
+    return { applied: 0, removed: 0, changed: false };
+  }
+}
+// 同步完成后回填并按需刷新一次。
+// 防循环靠值一致性：回填后 localStorage 与云端一致，再次执行时 changed=false，不会重复刷新。
+let _cloudReloadPending = false;
+async function applyCloudKvAndMaybeReload() {
+  if (_cloudReloadPending) return { applied: 0, removed: 0, changed: false };
+  const r = await applyCloudKv();
+  if (r.changed) {
+    _cloudReloadPending = true;
+    toast(`已同步云端模板/设置（更新 ${r.applied} 项，删除 ${r.removed} 项），即将刷新生效`);
+    setTimeout(() => location.reload(), 1200);
+  }
+  return r;
+}
+// 浏览器模式隐藏同步面板
+function initCloudSyncUI() {
+  if (!IS_ELECTRON) {
+    const c = $('cloudSyncControls'); if (c) c.style.display = 'none';
+    const n = $('cloudSyncBrowserNote'); if (n) n.style.display = 'block';
+    return;
+  }
+  patchLocalStorageForCloudSync();
+  initSyncDoneListener();
+  initUpdateDlListener();
+  // 启动回填：仅在云端同步已启用时执行，避免未配置用户触发无效查询
+  setTimeout(async () => {
+    try {
+      const cfg = await API('sync:config:get', {});
+      if (cfg.enabled) await applyCloudKvAndMaybeReload();
+    } catch (e) { console.warn('启动回填跳过:', e); }
+  }, 1500);
+}
+// 加载云端配置（凭据脱敏，仅显示是否已设置）
+async function loadCloudConfig() {
+  if (!IS_ELECTRON) return;
+  try {
+    const cfg = await API('sync:config:get', {});
+    $('cloudEnabledChk').checked = !!cfg.enabled;
+    $('cloudDbType').value = cfg.dbType || 'postgres';
+    $('cloudAuthMode').value = cfg.authMode || 'password';
+    $('cloudHost').value = cfg.host || '';
+    $('cloudPort').value = cfg.port || cloudDefaultPort();
+    $('cloudDatabase').value = cfg.database || '';
+    $('cloudUsername').value = cfg.username || '';
+    $('cloudAutoSyncChk').checked = cfg.autoSync !== false;
+    $('cloudInterval').value = cfg.intervalMin || 5;
+    $('cloudSecret').value = ''; // 密码框永不回显
+    applyCloudAuthModeUI(cfg.authMode);
+    const isKey = cfg.authMode === 'api_key' || cfg.authMode === 'sqlpub_api';
+    $('cloudSecretSet').textContent = isKey
+      ? (cfg.apiKeySet ? '（已保存 API Key，留空则不修改）' : '（未保存 API Key）')
+      : (cfg.passwordSet ? '（已保存密码，留空则不修改）' : '（未保存密码）');
+    // 同步状态
+    const st = await API('sync:status', {});
+    const last = st.lastSyncAt ? new Date(st.lastSyncAt * 1000).toLocaleString('zh-CN') : '从未同步';
+    $('cloudSyncStatus').innerHTML =
+      `设备标识：<code>${esc(st.deviceId || '')}</code> ｜ 最近同步：${esc(last)}<br>` +
+      `待推送变更：${st.pendingChanges || 0} 条 ｜ 待推送模板/设置：${st.pendingKv || 0} 条 ｜ 日志：${st.logCount || 0} 条`;
+  } catch (e) {
+    $('cloudSyncStatus').textContent = '加载同步状态失败：' + e.message;
+  }
+}
+function onCloudEnabledChange() {
+  // 仅界面提示，实际状态在保存配置时提交
+}
+// 根据鉴权方式调整表单：REST 网关模式隐藏用户名/端口，地址栏改为 API 地址
+function applyCloudAuthModeUI(mode) {
+  const isGateway = mode === 'sqlpub_api';
+  const isKey = mode === 'api_key' || isGateway;
+  $('cloudSecretLabel').textContent = isKey ? 'API Key：' : '密码：';
+  $('cloudUserLabel').textContent = isKey ? '用户名(选填)：' : '用户名：';
+  const hostLabel = $('cloudHostLabel');
+  const hostInput = $('cloudHost');
+  if (hostLabel) hostLabel.textContent = isGateway ? 'API 地址：' : '地址：';
+  if (hostInput) hostInput.placeholder = isGateway ? '留空使用 api.sqlpub.com' : '数据库服务器地址';
+  const portInput = $('cloudPort');
+  if (portInput) { portInput.disabled = isGateway; if (isGateway) portInput.value = 443; }
+  const userRow = $('cloudUsername') ? $('cloudUsername').closest('div') : null;
+  if (userRow) userRow.style.display = isGateway ? 'none' : '';
+}
+function onCloudAuthModeChange() {
+  applyCloudAuthModeUI($('cloudAuthMode').value);
+  $('cloudSecret').value = '';
+}
+function onCloudDbTypeChange() {
+  if ($('cloudAuthMode').value === 'sqlpub_api') { $('cloudPort').value = 443; return; }
+  $('cloudPort').value = cloudDefaultPort();
+}
+// 保存配置（密码留空表示不修改）
+async function saveCloudConfig() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  const mode = $('cloudAuthMode').value;
+  const isGateway = mode === 'sqlpub_api';
+  const isKey = mode === 'api_key' || isGateway;
+  const params = {
+    enabled: $('cloudEnabledChk').checked,
+    dbType: $('cloudDbType').value,
+    authMode: mode,
+    host: $('cloudHost').value.trim(),
+    port: isGateway ? 443 : parseInt($('cloudPort').value, 10),
+    database: $('cloudDatabase').value.trim(),
+    username: isGateway ? '' : $('cloudUsername').value.trim(),
+    autoSync: $('cloudAutoSyncChk').checked,
+    intervalMin: parseInt($('cloudInterval').value, 10)
+  };
+  const secret = $('cloudSecret').value;
+  if (isKey) params.apiKey = secret; else params.password = secret;
+  if ((!isGateway && !params.host) || !params.database) { toast('请填写服务器地址与数据库名'); return; }
+  try {
+    const r = await API('sync:config:set', params);
+    $('cloudSecret').value = '';
+    toast('云端同步配置已保存');
+    await loadCloudConfig();
+  } catch (e) { toast('保存失败: ' + e.message); }
+}
+// 测试连接
+async function testCloudConnection() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  // 先保存当前表单，确保测试用最新配置
+  await saveCloudConfig();
+  toast('正在连接数据库…');
+  try {
+    const r = await window.electronAPI.syncTestConnection();
+    if (r.ok) toast('连接成功：' + (r.version || r.dbType));
+    else toast('连接失败：' + (r.error || '未知错误'));
+    await loadCloudConfig();
+  } catch (e) { toast('连接失败: ' + e.message); }
+}
+// 立即同步
+async function syncNowManual() {
+  if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
+  if (!await showConfirm('立即与云端双向同步？冲突按后写覆盖处理并记入日志。', { okText: '开始同步' })) return;
+  toast('正在同步…');
+  try {
+    const r = await window.electronAPI.syncNow();
+    if (r.ok) {
+      toast(`同步完成：推送 ${r.pushed} ｜ 拉取 ${r.pulled} ｜ 删除 ${r.deleted} ｜ 冲突 ${r.conflicts}`);
+      if (r.errors && r.errors.length) console.warn('同步警告：', r.errors);
+      await loadCloudConfig();
+    } else {
+      toast('同步失败：' + JSON.stringify(r.errors || []));
+    }
+  } catch (e) { toast('同步失败: ' + e.message); }
+}
 // 立即备份
 async function backupNow() {
   if (!IS_ELECTRON) { toast('仅在桌面版可用'); return; }
@@ -4630,9 +4945,18 @@ function initEnvMode() {
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.4' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.5' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
+  {
+    version: '1.4.5',
+    date: '2026-12-10',
+    changes: [
+      '修复云同步后模板/设置不回填的问题：同步完成自动把云端模板与设置写回本机并刷新界面，换机无需手动重配',
+      '修复已删除的模板在其他设备「复活」：云端删除标记现在会正确移除本机旧模板',
+      '本机刚改过的模板不会被云端旧值覆盖（按时间戳比较，保留更新的那份）',
+    ]
+  },
   {
     version: '1.4.4',
     date: '2026-12-08',
@@ -4728,7 +5052,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.4' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.5' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;
@@ -4990,6 +5314,21 @@ function initUpdateDlListener() {
   if (!T || !T.event || typeof T.event.listen !== 'function') return;
   updateDlListenerReady = true;
   T.event.listen('update-dl', e => onUpdateDlEvent(e && e.payload));
+}
+
+// 订阅后端同步完成事件（自动/手动/退出前同步都会触发）：把云端 KV 回填到本机
+let syncDoneListenerReady = false;
+function initSyncDoneListener() {
+  if (syncDoneListenerReady) return;
+  const T = window.__TAURI__;
+  if (!T || !T.event || typeof T.event.listen !== 'function') return;
+  syncDoneListenerReady = true;
+  T.event.listen('sync-done', () => {
+    applyCloudKvAndMaybeReload().then(r => {
+      // 同步状态面板可能正在显示，刷新待推送计数
+      if (typeof loadCloudConfig === 'function' && !r.changed) loadCloudConfig();
+    });
+  });
 }
 
 // 渲染「更新包」这一行：进度条 / 保存路径 / 下载按钮

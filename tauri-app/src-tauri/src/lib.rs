@@ -8,6 +8,9 @@ pub mod file_parser;
 pub mod lan_server;
 pub mod matcher;
 pub mod pinyin;
+pub mod sync;
+pub mod sync_cloud;
+pub mod sync_engine;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,7 +18,7 @@ use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    Manager, WebviewUrl, WebviewWindowBuilder,
+    Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
 use api::AppState;
@@ -55,7 +58,10 @@ const ELECTRON_API_SHIM: &str = r#"(function() {
       return call('download_update', { url: p.url, filename: p.filename || null, expectedSize: p.expectedSize || null });
     },
     openUpdateFolder: function(filename) { return call('open_update_folder', { filename: filename || null }); },
-    installUpdate: function(filename) { return call('install_update', { filename: filename || null }); }
+    installUpdate: function(filename) { return call('install_update', { filename: filename || null }); },
+    // 云端同步：凭据由后端从本地读取，前端只传非敏感配置项
+    syncTestConnection: function() { return call('sync_test_connection'); },
+    syncNow: function() { return call('sync_now'); }
   };
 })();
 "#;
@@ -76,6 +82,91 @@ fn get_data_dir() -> PathBuf {
     } else {
         exe_dir.join("data")
     }
+}
+
+/// 云端自动同步调度器：启动后台任务，启用时立即同步一次，之后按配置间隔循环。
+/// 每次循环都重新读取配置（用户可能在界面改了间隔/开关），并在同步前确认仍处启用状态。
+fn spawn_auto_sync(app: tauri::AppHandle, db: Arc<Db>, data_dir: PathBuf) {
+    tauri::async_runtime::spawn(async move {
+        // 启动后延迟 3 秒再首同步，避开窗口初始化高峰
+        tokio_time_sleep(3).await;
+        loop {
+            // 所有本地 DB 访问集中在同步闭包内，MutexGuard 绝不跨 await
+            let snapshot: Option<(bool, u64, serde_json::Value, String, i64)> = (|| {
+                let conn = db.conn.lock().ok()?;
+                let enabled = conn.query_row(
+                    "SELECT value FROM settings WHERE key='cloud_enabled'", [], |r| r.get::<_, String>(0)
+                ).ok().as_deref() == Some("1");
+                let interval: u64 = conn.query_row(
+                    "SELECT value FROM settings WHERE key='cloud_interval_min'", [], |r| r.get::<_, String>(0)
+                ).ok().and_then(|s| s.parse().ok()).unwrap_or(5).clamp(1, 1440);
+                let creds = sync::connection_credentials(&conn).ok()?;
+                let cfg = sync::get_config(&conn).ok()?;
+                let dev = cfg["deviceId"].as_str().unwrap_or("default").to_string();
+                let last = sync::last_pull_at(&conn);
+                Some((enabled, interval, creds, dev, last))
+            })();
+
+            let Some((enabled, interval_min, creds, dev, last)) = snapshot else {
+                tokio_time_sleep(60).await;
+                continue;
+            };
+
+            if enabled {
+                match sync_engine::sync_once(&data_dir, &creds, &dev, last).await {
+                    Ok(rep) => {
+                        eprintln!(
+                            "[auto-sync] 完成: push={} pull={} del={} conflict={} errors={}",
+                            rep.pushed, rep.pulled, rep.deleted, rep.conflicts, rep.errors.len()
+                        );
+                        let _ = app.emit("sync-done", rep.to_json());
+                    },
+                    Err(e) => eprintln!("[auto-sync] 失败: {}", e),
+                }
+            }
+            tokio_time_sleep(interval_min * 60).await;
+        }
+    });
+}
+
+/// 简易异步 sleep（秒），由 tauri 的 tokio 运行时驱动。
+async fn tokio_time_sleep(secs: u64) {
+    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+}
+
+/// 托盘"退出"：先做最后一次同步（最多等 10 秒），无论成败都退出。
+/// 本地 DB 读取集中在同步闭包内，MutexGuard 不跨 await。
+fn exit_sync_then_quit(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let snapshot: Option<(serde_json::Value, String, i64, std::path::PathBuf)> = (|| {
+            let state = app.try_state::<AppState>()?;
+            let conn = state.db.conn.lock().ok()?;
+            let enabled = conn.query_row(
+                "SELECT value FROM settings WHERE key='cloud_enabled'", [], |r| r.get::<_, String>(0)
+            ).ok().as_deref() == Some("1");
+            if !enabled { return None; }
+            let creds = sync::connection_credentials(&conn).ok()?;
+            let cfg = sync::get_config(&conn).ok()?;
+            let dev = cfg["deviceId"].as_str().unwrap_or("default").to_string();
+            let last = sync::last_pull_at(&conn);
+            Some((creds, dev, last, state.data_dir.clone()))
+        })();
+
+        if let Some((creds, dev, last, data_dir)) = snapshot {
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                sync_engine::sync_once(&data_dir, &creds, &dev, last),
+            ).await {
+                Ok(Ok(rep)) => eprintln!(
+                    "[exit-sync] 完成: push={} pull={} errors={}",
+                    rep.pushed, rep.pulled, rep.errors.len()
+                ),
+                Ok(Err(e)) => eprintln!("[exit-sync] 失败: {}", e),
+                Err(_) => eprintln!("[exit-sync] 超时(10s)，跳过"),
+            }
+        }
+        app.exit(0);
+    });
 }
 
 /// 弹出主窗口（显示 + 取消最小化 + 聚焦）
@@ -146,6 +237,9 @@ pub fn run() {
                 data_dir: data_dir.clone(),
             });
 
+            // ===== 云端同步：启动时 + 定时自动同步 =====
+            spawn_auto_sync(app.handle().clone(), db.clone(), data_dir.clone());
+
             // ===== 创建主窗口（带 electronAPI shim）=====
             eprintln!("[setup] 开始创建窗口...");
             let t2 = std::time::Instant::now();
@@ -200,9 +294,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
-                    "quit" => {
-                        app.exit(0);
-                    }
+                    "quit" => exit_sync_then_quit(app.clone()),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -258,6 +350,8 @@ pub fn run() {
             api::download_update,
             api::open_update_folder,
             api::install_update,
+            api::sync_test_connection,
+            api::sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
