@@ -167,6 +167,22 @@ fn delete_local_row(conn: &Connection, table: &str, row_key: &str) -> Result<(),
     Ok(())
 }
 
+/// 应用云端下发的 KV 墓碑：保留 deleted=1 的墓碑行而不是物理删除。
+/// 关键：前端 applyCloudKv 依赖 kv_export_state 导出的 deletedKeys 去
+/// 移除本机 localStorage 里的已删模板；若这里物理删行，墓碑就会丢失，
+/// 换机后旧模板会"复活"。带 LWW 条件，避免旧墓碑覆盖本地更新值。
+fn apply_incoming_kv_tombstone(conn: &Connection, key: &str, remote_ts: i64) -> Result<usize, rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO cloud_kv(key,value,updated_at,deleted,pushed_at) VALUES(?1,'',?2,1,unixepoch()) \
+         ON CONFLICT(key) DO UPDATE SET \
+         deleted=CASE WHEN excluded.updated_at>=cloud_kv.updated_at THEN 1 ELSE cloud_kv.deleted END, \
+         updated_at=CASE WHEN excluded.updated_at>=cloud_kv.updated_at THEN excluded.updated_at ELSE cloud_kv.updated_at END, \
+         value=CASE WHEN excluded.updated_at>=cloud_kv.updated_at THEN '' ELSE cloud_kv.value END, \
+         pushed_at=unixepoch()",
+        params![key, remote_ts]
+    )
+}
+
 // ============================================================
 // 统一云端后端：sqlx 直连 / REST 网关
 // ============================================================
@@ -597,7 +613,8 @@ pub async fn sync_once(data_dir: &Path, creds: &Value, device_id: &str, last_pul
             continue;
         }
         let result = if row.deleted == 1 {
-            conn.execute("DELETE FROM cloud_kv WHERE key=?1", params![row.key]).map(|_| { report.deleted += 1; })
+            apply_incoming_kv_tombstone(&conn, &row.key, row.updated_at)
+                .map(|_| { report.deleted += 1; })
         } else {
             conn.execute(
                 "INSERT INTO cloud_kv(key,value,updated_at,deleted,pushed_at) VALUES(?1,?2,?3,0,unixepoch()) \
@@ -691,5 +708,44 @@ mod tests {
         delete_local_row(&c, "filter_categories", "通用词库\u{1f}口语词").unwrap();
         let n: i64 = c.query_row("SELECT COUNT(*) FROM filter_categories", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn incoming_kv_tombstone_kept_for_frontend_backfill() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE cloud_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, \
+             updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, pushed_at INTEGER);"
+        ).unwrap();
+        // 本机此前有一个有效模板
+        c.execute("INSERT INTO cloud_kv(key,value,updated_at,deleted) \
+                   VALUES('kwf_metric_tpls_x','{\"v\":1}',100,0)", []).unwrap();
+
+        // 云端下发更晚的墓碑
+        apply_incoming_kv_tombstone(&c, "kwf_metric_tpls_x", 200).unwrap();
+
+        // 行必须保留为 deleted=1，而不是被物理删除
+        let deleted: i64 = c.query_row(
+            "SELECT deleted FROM cloud_kv WHERE key='kwf_metric_tpls_x'", [], |r| r.get(0)
+        ).unwrap();
+        assert_eq!(deleted, 1, "墓碑必须保留为 deleted=1 行，供 kv_export_state 导出");
+
+        let state = crate::sync::kv_export_state(&c).unwrap();
+        let dk = state["deletedKeys"].as_array().unwrap();
+        assert!(dk.iter().any(|x| x.as_str() == Some("kwf_metric_tpls_x")),
+            "前端必须能拿到被删模板的 key 才能从 localStorage 移除");
+        assert!(state["items"].as_object().unwrap().get("kwf_metric_tpls_x").is_none());
+
+        // 旧墓碑（ts 更小）不得覆盖本地更新的有效值
+        c.execute("UPDATE cloud_kv SET deleted=0, value='{\"v\":9}', updated_at=500 \
+                   WHERE key='kwf_metric_tpls_x'", []).unwrap();
+        apply_incoming_kv_tombstone(&c, "kwf_metric_tpls_x", 300).unwrap();
+        let (deleted, value, ts): (i64, String, i64) = c.query_row(
+            "SELECT deleted,value,updated_at FROM cloud_kv WHERE key='kwf_metric_tpls_x'",
+            [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        ).unwrap();
+        assert_eq!(deleted, 0, "旧墓碑不能删除本地更新值");
+        assert_eq!(value, "{\"v\":9}");
+        assert_eq!(ts, 500);
     }
 }

@@ -1608,7 +1608,7 @@ impl Db {
             "backup:list" | "backup:delete" | "backup:restore" | "backup:now" => self.api_backup(action, p),
             "trash:list" | "trash:restore" | "trash:delete" | "trash:clear" => self.api_trash(action, p),
             "sync:config:get" | "sync:config:set" | "sync:status"
-            | "sync:kv:set" | "sync:kv:get" | "sync:kv:delete" | "sync:kv:export" => self.api_sync(action, p),
+            | "sync:kv:set" | "sync:kv:get" | "sync:kv:delete" | "sync:kv:export" | "sync:kv:export_state" => self.api_sync(action, p),
             _ => Err(format!("未知操作: {}", action)),
         }
     }
@@ -1634,6 +1634,7 @@ impl Db {
                 crate::sync::kv_delete(&conn, key)
             }
             "sync:kv:export" => crate::sync::kv_export(&conn),
+            "sync:kv:export_state" => crate::sync::kv_export_state(&conn),
             _ => Err(format!("未知同步操作: {}", action)),
         }
     }

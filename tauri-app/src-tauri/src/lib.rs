@@ -18,7 +18,7 @@ use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    Manager, WebviewUrl, WebviewWindowBuilder,
+    Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
 use api::AppState;
@@ -86,7 +86,7 @@ fn get_data_dir() -> PathBuf {
 
 /// 云端自动同步调度器：启动后台任务，启用时立即同步一次，之后按配置间隔循环。
 /// 每次循环都重新读取配置（用户可能在界面改了间隔/开关），并在同步前确认仍处启用状态。
-fn spawn_auto_sync(db: Arc<Db>, data_dir: PathBuf) {
+fn spawn_auto_sync(app: tauri::AppHandle, db: Arc<Db>, data_dir: PathBuf) {
     tauri::async_runtime::spawn(async move {
         // 启动后延迟 3 秒再首同步，避开窗口初始化高峰
         tokio_time_sleep(3).await;
@@ -114,10 +114,13 @@ fn spawn_auto_sync(db: Arc<Db>, data_dir: PathBuf) {
 
             if enabled {
                 match sync_engine::sync_once(&data_dir, &creds, &dev, last).await {
-                    Ok(rep) => eprintln!(
-                        "[auto-sync] 完成: push={} pull={} del={} conflict={} errors={}",
-                        rep.pushed, rep.pulled, rep.deleted, rep.conflicts, rep.errors.len()
-                    ),
+                    Ok(rep) => {
+                        eprintln!(
+                            "[auto-sync] 完成: push={} pull={} del={} conflict={} errors={}",
+                            rep.pushed, rep.pulled, rep.deleted, rep.conflicts, rep.errors.len()
+                        );
+                        let _ = app.emit("sync-done", rep.to_json());
+                    },
                     Err(e) => eprintln!("[auto-sync] 失败: {}", e),
                 }
             }
@@ -235,7 +238,7 @@ pub fn run() {
             });
 
             // ===== 云端同步：启动时 + 定时自动同步 =====
-            spawn_auto_sync(db.clone(), data_dir.clone());
+            spawn_auto_sync(app.handle().clone(), db.clone(), data_dir.clone());
 
             // ===== 创建主窗口（带 electronAPI shim）=====
             eprintln!("[setup] 开始创建窗口...");

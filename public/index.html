@@ -948,14 +948,14 @@ tbody tr:hover { background:var(--hover-bg,#fffaf5); }
       <div style="text-align:center;margin-bottom:18px">
         <div style="font-size:40px;margin-bottom:8px">🗂️</div>
         <div style="font-size:18px;font-weight:700;color:var(--primary)" id="aboutTitle">小马过河关键词管理器</div>
-        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.4</span></div>
+        <div style="font-size:12px;color:#aaa;margin-top:4px">版本 <span id="aboutVer">1.4.5</span></div>
       </div>
       <div style="font-size:13px;color:#555;line-height:2.2">
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">软件名称</span><b id="aboutName">小马过河关键词管理器</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
-          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.4</b>
+          <span style="color:#999">版本号</span><b id="aboutVer2">1.4.5</b>
         </div>
         <div style="display:flex;justify-content:space-between;border-bottom:1px solid #f5f5f5;padding:2px 0">
           <span style="color:#999">最新版本</span><b id="aboutUpdateState" style="font-weight:600;color:#999;cursor:pointer" title="点击检查更新">未检查</b>
@@ -4542,13 +4542,17 @@ function isCloudSyncedKey(k) {
 // 拦截 localStorage.setItem：模板/设置改动后自动镜像到云端同步表。
 // 只 patch 一次；镜像失败不影响本地功能（本地 setItem 永远先执行）。
 let _cloudKvMirrorTimer = {};
+// 回填云端值时置 true：patch 只写本地、不再反向镜像，避免回环与时间戳被刷新
+window.__cloudApplying = false;
 function patchLocalStorageForCloudSync() {
   if (!IS_ELECTRON || window.__cloudKvPatched) return;
   window.__cloudKvPatched = true;
   const origSet = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
     origSet.call(this, key, value); // 本地写入优先，绝不因镜像失败影响本地
-    if (isCloudSyncedKey(key)) {
+    if (isCloudSyncedKey(key) && !window.__cloudApplying) {
+      // 本机修改即刻记录时间戳（秒），作为 LWW 基准，防止同步时被云端旧值覆盖
+      localStorage.setItem('__kvts_' + key, String(Math.floor(Date.now() / 1000)));
       clearTimeout(_cloudKvMirrorTimer[key]);
       _cloudKvMirrorTimer[key] = setTimeout(async () => {
         try { await API('sync:kv:set', { key, value: String(value) }); } catch (e) { console.warn('KV 镜像失败:', key, e); }
@@ -4559,13 +4563,83 @@ function patchLocalStorageForCloudSync() {
   const origRemove = Storage.prototype.removeItem;
   Storage.prototype.removeItem = function (key) {
     origRemove.call(this, key);
-    if (isCloudSyncedKey(key)) {
+    if (isCloudSyncedKey(key) && !window.__cloudApplying) {
+      localStorage.removeItem('__kvts_' + key); // 同步清理 LWW 基准，避免重建时误判
       clearTimeout(_cloudKvMirrorTimer[key]);
       _cloudKvMirrorTimer[key] = setTimeout(async () => {
         try { await API('sync:kv:delete', { key }); } catch (e) { console.warn('KV 删除镜像失败:', key, e); }
       }, 600);
     }
   };
+}
+
+// ===== 云端 KV 回填到 localStorage（模板/设置跨设备恢复的核心闭环）=====
+// 关键：回填前先把本机待镜像的写入 flush 掉，避免用云端旧值覆盖本机尚未推送的新改动。
+async function flushCloudKvMirrors() {
+  for (const key of Object.keys(_cloudKvMirrorTimer)) {
+    clearTimeout(_cloudKvMirrorTimer[key]);
+    const value = localStorage.getItem(key);
+    try {
+      if (value === null) await API('sync:kv:delete', { key });
+      else await API('sync:kv:set', { key, value });
+    } catch (e) { console.warn('KV flush 失败:', key, e); }
+    delete _cloudKvMirrorTimer[key];
+  }
+}
+// 回填结果：{ applied: n, removed: n }；changed = applied + removed > 0
+async function applyCloudKv() {
+  if (!IS_ELECTRON) return { applied: 0, removed: 0, changed: false };
+  try {
+    await flushCloudKvMirrors();
+    const state = await API('sync:kv:export_state', {});
+    const items = state.items || {};
+    const deletedKeys = state.deletedKeys || [];
+    let applied = 0, removed = 0;
+
+    window.__cloudApplying = true;
+    try {
+      // 1) 墓碑：云端已删除的键，本机必须移除，防止换机后旧模板复活
+      for (const key of deletedKeys) {
+        if (localStorage.getItem(key) !== null) {
+          localStorage.removeItem(key);
+          removed++;
+        }
+      }
+      // 2) 有效项：仅当云端时间 > 本机镜像时间才回填（LWW，避免云端旧值覆盖本机新值）
+      for (const key of Object.keys(items)) {
+        const item = items[key];
+        const cloudTs = Number(item.updatedAt) || 0;
+        const localTs = Number(localStorage.getItem('__kvts_' + key) || 0);
+        const localVal = localStorage.getItem(key);
+        if (cloudTs > localTs || localVal === null) {
+          if (localVal !== item.value) {
+            localStorage.setItem(key, item.value);
+            applied++;
+          }
+          localStorage.setItem('__kvts_' + key, String(cloudTs));
+        }
+      }
+    } finally {
+      window.__cloudApplying = false;
+    }
+    return { applied, removed, changed: applied + removed > 0 };
+  } catch (e) {
+    console.warn('云端 KV 回填失败:', e);
+    return { applied: 0, removed: 0, changed: false };
+  }
+}
+// 同步完成后回填并按需刷新一次。
+// 防循环靠值一致性：回填后 localStorage 与云端一致，再次执行时 changed=false，不会重复刷新。
+let _cloudReloadPending = false;
+async function applyCloudKvAndMaybeReload() {
+  if (_cloudReloadPending) return { applied: 0, removed: 0, changed: false };
+  const r = await applyCloudKv();
+  if (r.changed) {
+    _cloudReloadPending = true;
+    toast(`已同步云端模板/设置（更新 ${r.applied} 项，删除 ${r.removed} 项），即将刷新生效`);
+    setTimeout(() => location.reload(), 1200);
+  }
+  return r;
 }
 // 浏览器模式隐藏同步面板
 function initCloudSyncUI() {
@@ -4575,6 +4649,15 @@ function initCloudSyncUI() {
     return;
   }
   patchLocalStorageForCloudSync();
+  initSyncDoneListener();
+  initUpdateDlListener();
+  // 启动回填：仅在云端同步已启用时执行，避免未配置用户触发无效查询
+  setTimeout(async () => {
+    try {
+      const cfg = await API('sync:config:get', {});
+      if (cfg.enabled) await applyCloudKvAndMaybeReload();
+    } catch (e) { console.warn('启动回填跳过:', e); }
+  }, 1500);
 }
 // 加载云端配置（凭据脱敏，仅显示是否已设置）
 async function loadCloudConfig() {
@@ -4862,9 +4945,18 @@ function initEnvMode() {
 }
 
 /* ===== 关于（软件名称/版本号自动从 package.json 读取） ===== */
-let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.4' };
+let appInfoCache = { name: '小马过河关键词管理器', version: '1.4.5' };
 /* ===== 更新日志（仅记录当前及以后版本，不追溯历史） ===== */
 const APP_CHANGELOG = [
+  {
+    version: '1.4.5',
+    date: '2026-12-10',
+    changes: [
+      '修复云同步后模板/设置不回填的问题：同步完成自动把云端模板与设置写回本机并刷新界面，换机无需手动重配',
+      '修复已删除的模板在其他设备「复活」：云端删除标记现在会正确移除本机旧模板',
+      '本机刚改过的模板不会被云端旧值覆盖（按时间戳比较，保留更新的那份）',
+    ]
+  },
   {
     version: '1.4.4',
     date: '2026-12-08',
@@ -4960,7 +5052,7 @@ function renderChangelog() {
 async function loadAppInfo() {
   try {
     const r = await API('app:info', {});
-    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.4' };
+    appInfoCache = { name: r.name || '小马过河关键词管理器', version: r.version || '1.4.5' };
   } catch { /* 读取失败用默认值 */ }
   const ver = 'v' + appInfoCache.version;
   if ($('sideAppName')) $('sideAppName').textContent = appInfoCache.name;
@@ -5222,6 +5314,21 @@ function initUpdateDlListener() {
   if (!T || !T.event || typeof T.event.listen !== 'function') return;
   updateDlListenerReady = true;
   T.event.listen('update-dl', e => onUpdateDlEvent(e && e.payload));
+}
+
+// 订阅后端同步完成事件（自动/手动/退出前同步都会触发）：把云端 KV 回填到本机
+let syncDoneListenerReady = false;
+function initSyncDoneListener() {
+  if (syncDoneListenerReady) return;
+  const T = window.__TAURI__;
+  if (!T || !T.event || typeof T.event.listen !== 'function') return;
+  syncDoneListenerReady = true;
+  T.event.listen('sync-done', () => {
+    applyCloudKvAndMaybeReload().then(r => {
+      // 同步状态面板可能正在显示，刷新待推送计数
+      if (typeof loadCloudConfig === 'function' && !r.changed) loadCloudConfig();
+    });
+  });
 }
 
 // 渲染「更新包」这一行：进度条 / 保存路径 / 下载按钮

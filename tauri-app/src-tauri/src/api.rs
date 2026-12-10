@@ -137,7 +137,7 @@ pub async fn restore_db(state: State<'_, AppState>, app: AppHandle) -> Result<Va
 
 /// 立即执行一次双向同步：凭据从本地读取，前端不传明文
 #[tauri::command]
-pub async fn sync_now(state: State<'_, AppState>) -> Result<Value, String> {
+pub async fn sync_now(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     let db = state.db.clone();
     let data_dir = state.data_dir.clone();
 
@@ -152,7 +152,10 @@ pub async fn sync_now(state: State<'_, AppState>) -> Result<Value, String> {
     }).await.map_err(|e| e.to_string())??;
 
     let report = crate::sync_engine::sync_once(&data_dir, &creds, &device_id, last_pull).await?;
-    Ok(report.to_json())
+    let payload = report.to_json();
+    // 通知前端：同步完成，把云端 KV 回填到 localStorage 并按需刷新界面
+    let _ = app.emit("sync-done", payload.clone());
+    Ok(payload)
 }
 
 /// 云端连接测试：从本地配置读取凭据（前端不传口令），异步探测远端数据库

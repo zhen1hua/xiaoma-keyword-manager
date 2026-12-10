@@ -477,6 +477,35 @@ pub fn kv_export(conn: &Connection) -> Result<Value, String> {
     Ok(Value::Object(map))
 }
 
+/// 导出 KV 镜像的完整同步状态（供前端回填 localStorage）。
+/// 返回 { items: { key: { value, updatedAt } }, deletedKeys: [key...] }。
+/// - items 仅含未删除项，带时间戳供前端 LWW 比较（只回填云端更新的）
+/// - deletedKeys 是墓碑键，前端据此移除本机已删的模板，避免换机后复活
+pub fn kv_export_state(conn: &Connection) -> Result<Value, String> {
+    let mut stmt = conn.prepare(
+        "SELECT key,value,updated_at FROM cloud_kv WHERE deleted=0 ORDER BY key"
+    ).map_err(|e| e.to_string())?;
+    let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+    let mut items = serde_json::Map::new();
+    while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+        let key: String = row.get(0).map_err(|e| e.to_string())?;
+        let value: String = row.get(1).map_err(|e| e.to_string())?;
+        let updated_at: i64 = row.get(2).map_err(|e| e.to_string())?;
+        items.insert(key, json!({ "value": value, "updatedAt": updated_at }));
+    }
+    drop(rows);
+    drop(stmt);
+
+    let mut stmt = conn.prepare(
+        "SELECT key FROM cloud_kv WHERE deleted=1 ORDER BY key"
+    ).map_err(|e| e.to_string())?;
+    let keys = stmt.query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+
+    Ok(json!({ "items": Value::Object(items), "deletedKeys": keys }))
+}
+
 /// 查询待推送的 KV 变更
 pub fn kv_pending(conn: &Connection, limit: i64) -> Result<Vec<Value>, String> {
     let limit = limit.clamp(1, 10000);
@@ -676,6 +705,27 @@ mod tests {
         assert_eq!(p[0]["deleted"], true);
         let exported = kv_export(&c).unwrap();
         assert!(exported.as_object().unwrap().is_empty(), "墓碑不应出现在导出中");
+    }
+
+    #[test]
+    fn kv_export_state_for_frontend_backfill() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE cloud_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL, \
+             deleted INTEGER NOT NULL DEFAULT 0, pushed_at INTEGER);"
+        ).unwrap();
+        c.execute("INSERT INTO cloud_kv(key,value,updated_at,deleted) VALUES('kwf_metric_tpls_demo','{\"a\":1}',12345,0)", []).unwrap();
+        c.execute("INSERT INTO cloud_kv(key,value,updated_at,deleted) VALUES('kwf_col_tpl_old','x',9999,1)", []).unwrap();
+
+        let state = kv_export_state(&c).unwrap();
+        let items = state["items"].as_object().unwrap();
+        let deleted = state["deletedKeys"].as_array().unwrap();
+
+        assert_eq!(items.len(), 1, "有效项只含未删除的");
+        assert_eq!(items["kwf_metric_tpls_demo"]["value"], "{\"a\":1}");
+        assert_eq!(items["kwf_metric_tpls_demo"]["updatedAt"], 12345);
+        assert_eq!(deleted.len(), 1, "墓碑键单独返回供前端移除");
+        assert_eq!(deleted[0], "kwf_col_tpl_old");
     }
 
     #[test]
